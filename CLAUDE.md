@@ -7,7 +7,7 @@ Detail lives in `task.md` (plan, task queue) and `GUIDE.md` (how the loops run).
 ## Recorded decisions
 
 - Test centre: Belfast (Hydebank), 4 Hospital Road, BT8 8JL. First map area is around it.
-- This PC also runs the user's day job. Nothing may launch the game between 09:00 and 18:00.
+- Work happens in sessions the user starts; the PC is not left on overnight and nothing is scheduled (9 Dec 2026). The game may be launched at any hour, through `tools/gamectl.py`.
 - Agents may push to `dev` and open pull requests. Never push `main`.
 - No Google Maps content (Maps, Street View, Earth, Places) in any data, prompt or fix.
 - Private use, public repo: the repo holds code and fix data only. The level zip stays on the user's PC.
@@ -21,7 +21,7 @@ data/overrides/  our road fixes (committed)
 third_party/     MapNG at a pinned commit (not created yet)
 rules/           UK markings and signs
 pipeline/        data steps
-qa/              checks, drive tests, image judge, nightly run
+qa/              checks, drive tests, image judge
 tools/           game control, task queue, local model helper
 issues/          QA issue cards, text only
 reports/         daily digest (runtime output, ignored except .gitkeep)
@@ -68,7 +68,7 @@ From the game's own `NOTE_FOR_MODDERS.md` (read-only reference; official rules a
 - Report failures as failures. Do not mark a task done on a partial pass.
 - Keep token use low. Cheapest check first: script, then local model, then Claude, then the user. Read the digest, not raw logs or images.
 - Work on a `loop/T-xxx` branch; merge to `dev` when the check passes.
-- Day runs never launch the game. Night runs may, outside 09:00 to 18:00, with the lock file held.
+- Game runs hold the GPU lock (`tools/gamectl.py` takes it) and always stop the game and unload the local model before the session ends.
 - Keep this file under 200 lines. Move detail to `docs/`.
 
 ## Key paths

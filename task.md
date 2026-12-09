@@ -24,6 +24,8 @@
 
 **18 November, night (T-406 second pass, opus xhigh).** T-406 is `done` and on `dev`. MapNG patches 0015 (the AI path of a narrow two-way kerbed street sits 0.5 m inside each kerb; only the `_ai` roads change, terrain and paint identical), 0016 (a T junction whose public side road goes straight on keeps its vertex) and 0017 (a P-shaped loop is split at its own node) are in `patches/mapng`, so dev's series is 0001 to 0017. The build `H:BelfastDatamapng	406ioutelfast_slice.zip` supersedes t404 in the QA profile: widths 145 of 158, drive gate passed twice (runs 2026-11-18_211606 and 2026-11-18_212543: 10 of 10, 0 scrapes, worst bump 6.1, no console errors); routes match its graph. Junction check: 4 short kerb corners (was 20) and one finding at Old Milltown Road (-771, 613) that is the check, not the map: its 3.0 m test for a line on the priority road misses a 12.2 m arm by about 5 cm. The kerb check (82) and step check (150) went up only because they now measure 0.5 m nearer the kerbs on the 348 streets that got an `_ai` road; treat t406i as their new baseline. The Haddo Woods bend still has about 0.37 m to the kerb (no contact in four runs). The main checkout is on `loop/T-406` (same code as dev) with patches 0001 to 0017 applied. **Needs you:** whether the junction check's 3.0 m tolerance should scale with the arm's half width. **Ready next:** T-309, T-409, T-410, T-310; low priority, the Milltown Road dip between the carriageways at (-42 to -53, 332 to 340) (bumps 5.5).
 
+**9 December 2026 (orchestrated: you asked for agents and for Qwen wherever it fits).** You changed decision 2: the PC is not left on overnight and you start every session, so the 09:00 to 18:00 rule is gone and nothing is scheduled. `tools/gamectl.py` no longer checks the time (exit code 3 retired), and neither do the drive suite, junction sweep, eval planting, AI rules, agent files or skills; every other guard stays (refuse if BeamNG runs, GPU lock, QA profile only). T-309 is `blocked` (stopped by you); its work is unmerged on `loop/T-309` (`qa/nightly.ps1`, one run reached G4 before it was stopped) and `loop/T-309-sched` (`qa/nightly_task.ps1`, never registered). That run had swapped the QA profile's zip; t406i is back in it (sha256 `695519a7...`). **Needs you:** T-310, T-411 (Done-when "three consecutive nightly passes") and T-706 wait on T-309. They need a new trigger, for example the same QA run started by hand in a session. **Ready next:** T-409, T-410; low priority, the Milltown Road dip.
+
 **Needs you**
 
 - Confirm the test centre position. OSM has no feature for the Hydebank centre or BT8 8JL, so `belfast_slice` is centred on the middle of Hospital Road (54.5428, -5.9300).
@@ -53,7 +55,6 @@
 - The guard-rail hook was tested with sample input, not in a live session. It reads command text, so a script that builds a path or flag at run time is not caught.
 - Re-tagging a blocked task and adding Inbox rows are hand edits to this file.
 - Gate G1 needs a baseline: a clean stock level already logs two errors of the game's own.
-- The 09:00 to 18:00 rule is checked only when the game starts.
 
 This file is the plan and the work queue. The loops described in [GUIDE.md](GUIDE.md) read the tables in section 7 and change the Status column, so please keep their layout.
 
@@ -144,7 +145,7 @@ H:\BeamNG-QA\    throwaway game profile for tests
 | # | Decision | Default | Why it matters |
 |---|---|---|---|
 | 1 | Which test centre? | **Chosen: Belfast (Hydebank), 4 Hospital Road, BT8 8JL.** The other is Belfast (Balmoral), 66 Balmoral Road, BT12 6QL | Sets the first map area |
-| 2 | Does this PC also run your day job? | Yes. Anything that launches the game stays outside 09:00 to 18:00 | The game uses the GPU and opens a window |
+| 2 | Does this PC also run your day job? | **Changed 9 Dec 2026:** the PC is not left on overnight and you start every session, so the game may launch at any hour; nothing is scheduled. (Was: no game launch 09:00 to 18:00) | The game uses the GPU and opens a window |
 | 3 | May the loops push to `dev` on GitHub and open pull requests? | **Yes (answered).** `main` is never pushed by a loop | Unattended work needs somewhere to land |
 | 4 | Leave Google Maps out? | Yes | See finding 3. Say so if you want it added as a lookup-only tool for things like place names |
 | 5 | Private use or public release? | Private. The repo is public, so it holds code and fix data only, and the level zip stays on your PC | Public release adds licence and polish work (T-802) |
@@ -283,7 +284,7 @@ Outcome: every night, a build is tested without you or Claude, and you get a sho
 | T-306 | done | Measure Qwen on the evaluation set. Write a trust table per defect type. Fault types under 90% precision go to Sonnet or are dropped | sonnet | medium | gpu | T-304, T-305 | `docs/spikes/vlm-eval.md` with thresholds |
 | T-307 | done | Digest and issue cards: `DIGEST.md` under 60 lines, plus `issues/Q-*.md` with location, metric and image path, de-duplicated between runs | sonnet | medium | any | T-302 | A rerun creates no duplicate cards |
 | T-308 | done | Flag-this-spot key: a dev-only extension that logs position, heading, speed and a screenshot when you press a bound key or wheel button in VR | sonnet | medium | game | T-006 | A test flag produces a complete record |
-| T-309 | todo | `qa/nightly.ps1`: build, G0 to G4, digest, clean shutdown. Register it in Windows Task Scheduler for 01:00 | sonnet | high | game | T-301, T-304, T-307 | Three unattended nights with nothing left running |
+| T-309 | blocked | `qa/nightly.ps1`: build, G0 to G4, digest, clean shutdown. Register it in Windows Task Scheduler for 01:00 (note: 9 Dec 2026: stopped by you. The PC is not left on overnight, so no scheduled nightly and no Task Scheduler entry. Unmerged: branch loop/T-309 (qa/nightly.ps1 on demand or scheduled, config/nightly.json, docs/nightly.md; its one run reached G4 before it was stopped) and loop/T-309-sched (qa/nightly_task.ps1, never registered). T-310, T-411 and T-706 wait on this row) | sonnet | high | game | T-301, T-304, T-307 | Three unattended nights with nothing left running |
 | T-310 | todo | Regression gate: compare each night with the last accepted metrics and block release candidates that get worse | sonnet | medium | any | T-309 | A planted regression is blocked |
 | T-311 | done | Drive suite accuracy (from T-106, `docs/decisions/001-generator.md` gaps 3 and 4): slow to a learner's speed over mapped traffic calming (or exempt it from the bump limit), and judge lane side against the lane the car is in, not the way centreline, on roads with unequal lanes such as Hospital Road `lanes=4` | sonnet | medium | game | T-302 | A rerun logs no bump event at mapped traffic calming, and no wrong-side samples that the lane layout explains |
 
