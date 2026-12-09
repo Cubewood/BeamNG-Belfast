@@ -11,7 +11,7 @@ uv run --no-project --python 3.12 --with requests --with pillow python qa/juncti
 uv run --no-project --python 3.12 --with pytest --with requests --with pillow python -m pytest tests/qa -q
 ```
 
-`plan` needs no game and prints the counts (add `-v` for every shot's position and heading). `run` is unattended and takes about 7 minutes for 108 shots: it starts the game through `tools/gamectl.py` (refuses if any BeamNG process exists or the time is 09:00-18:00; the shot loop also stops itself at 09:00), loads `belfast_slice`, hides the UI, fixes the time of day, spawns one Covet `15le_M`, and always stops the game. Exit 0 when every shot is taken and clean; 22 when a shot failed or is missing (or it reached 09:00); gamectl codes (2 running, 3 daytime, ...); 21 timeout. Only the game's MCP on `127.0.0.1` is contacted.
+`plan` needs no game and prints the counts (add `-v` for every shot's position and heading). `run` is unattended and takes about 7 minutes for 108 shots: it starts the game through `tools/gamectl.py` (refuses if any BeamNG process exists), loads `belfast_slice`, hides the UI, fixes the time of day, spawns one Covet `15le_M`, and always stops the game. Exit 0 when every shot is taken and clean; 22 when a shot failed or is missing; gamectl codes (2 running, ...); 21 timeout. Only the game's MCP on `127.0.0.1` is contacted.
 
 ## Output (not in git)
 

@@ -9,11 +9,11 @@ Files: `qa/eval/labels.jsonl` (one frame per line), `qa/eval/README.md` (counts 
 ```powershell
 $env:UV_CACHE_DIR='H:\BelfastData\cache\uv'; $env:UV_PYTHON_INSTALL_DIR='H:\BelfastData\uv-python'
 uv run --no-project --python 3.12 --with requests --with pillow python qa/eval_plant.py plan      # needs H:\BelfastData\qa\eval\scene_dump.json (run makes it)
-uv run --no-project --python 3.12 --with requests --with pillow python qa/eval_plant.py run       # game, night only; --only P001,P002 to re-take
+uv run --no-project --python 3.12 --with requests --with pillow python qa/eval_plant.py run       # game; --only P001,P002 to re-take
 uv run --no-project --python 3.12 --with requests --with pillow python qa/eval_plant.py assemble  # labels.jsonl + stats.json
 ```
 
-`run` goes through `tools/gamectl.py` (refuses if any BeamNG process exists or it is 09:00 to 18:00), loads `belfast_slice` in the QA profile, and for each planned frame runs a Lua snippet on the live level, re-takes the sweep's shot at that pose with `qa/junction_sweep.take_shot`, then reverts everything. Nothing on disk changes: the slice zip is hashed before and after (`H:\BelfastData\qa\eval\run_summary.json`), faults exist only in memory. The sweep it re-takes from is `H:\BelfastData\qa\sweep\2026-11-13_220428` (`docs/junction_sweep.md`).
+`run` goes through `tools/gamectl.py` (refuses if any BeamNG process exists), loads `belfast_slice` in the QA profile, and for each planned frame runs a Lua snippet on the live level, re-takes the sweep's shot at that pose with `qa/junction_sweep.take_shot`, then reverts everything. Nothing on disk changes: the slice zip is hashed before and after (`H:\BelfastData\qa\eval\run_summary.json`), faults exist only in memory. The sweep it re-takes from is `H:\BelfastData\qa\sweep\2026-11-13_220428` (`docs/junction_sweep.md`).
 
 ## What is planted
 

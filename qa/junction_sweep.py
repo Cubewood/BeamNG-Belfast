@@ -7,7 +7,7 @@
 
 `plan` needs no game: it derives every junction approach from qa/routes/belfast_slice.json and prints
 the counts. `run` is unattended: it starts the QA game through tools/gamectl.py (which refuses if any
-BeamNG process exists or the local time is 09:00-18:00; the loop also stops itself at 09:00), loads
+BeamNG process exists), loads
 belfast_slice, fixes the time of day, spawns ONE Ibishu Covet 15le_M, selects the game's own `driver`
 camera (the eye point of the right-hand seat), and for every approach parks the car in its lane at
 `distance` metres before the junction, waits for it to settle, saves the screenshot as JPG plus a pose
@@ -51,7 +51,6 @@ HEADING_WINDOW_M = 4.0          # heading = route direction from s-4 m to s+4 m
 SETTLE_S = 2.0                  # after teleport (suspension), as drive_suite.place
 SETTLE_MAX_S = 6.0              # wait this long for the car to stop moving
 CAMERA_WAIT_S = 0.8             # frames for the camera to catch up before the screenshot
-STOP_HOUR, START_HOUR_BLOCK_END = 9, 18   # no game 09:00-18:00
 OVERALL_TIMEOUT_S = 1800.0
 EXIT_TIMEOUT = 21
 EXIT_INCOMPLETE = 22
@@ -189,11 +188,6 @@ def plan_summary(shots: list[dict]) -> dict:
 
 
 # ------------------------------------------------------------------------------- game side
-
-def in_blocked_hours(now: dt.datetime | None = None) -> bool:
-    h = (now or dt.datetime.now()).hour
-    return STOP_HOUR <= h < START_HOUR_BLOCK_END
-
 
 def log(msg: str) -> None:
     ds.log(msg)
@@ -430,11 +424,6 @@ def run_sweep(a) -> int:
         last_hash = None
         for n, shot in enumerate(shots, 1):
             link.check()
-            if in_blocked_hours():
-                m["status"] = "stopped: reached 09:00"
-                rc = EXIT_INCOMPLETE
-                log("it is 09:00 or later: stopping")
-                break
             try:
                 rec = take_shot(link, shot, outdir, tod, last_hash)
             except (RuntimeError, McpError, beamng_mcp.ToolError, ValueError, KeyError) as e:

@@ -162,7 +162,7 @@ class Sampler(threading.Thread):
 
 # ---------------------------------------------------------------- game
 def start_game() -> dict:
-    return gamectl.cmd_start(allow_daytime=False, lock_timeout=1, ready_timeout=120)
+    return gamectl.cmd_start(lock_timeout=1, ready_timeout=120)
 
 
 def stop_game() -> dict:

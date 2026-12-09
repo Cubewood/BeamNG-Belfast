@@ -6,7 +6,7 @@
     uv run --no-project --python 3.12 --with requests python qa/drive_suite.py dump-graph   # game must run
 
 `run` is unattended: it starts the QA game through tools/gamectl.py (which refuses if any BeamNG
-process exists or the local time is 09:00-18:00), loads the level, dumps the live navgraph, checks
+process exists), loads the level, dumps the live navgraph, checks
 every route against it, spawns a FRESH Ibishu Covet 15le_M for each route (docs/spikes/ai-graph.md,
 I-001: a car that ran a scripted path keeps a dummy road graph), drives the route while a game-side
 logger records every frame, detects events with MapNG's default thresholds (qa/drive_lib.py),
@@ -551,7 +551,7 @@ def run_suite(a) -> int:
     started = False
     try:
         gamectl.log(f"drive suite: {len(expected)} routes, mode {a.mode}, out {outdir}")
-        info = gamectl.cmd_start(allow_daytime=a.allow_daytime)
+        info = gamectl.cmd_start()
         started = True
         m["game"] = {"launch_to_ready_s": info.get("launch_to_ready_s"), "pid": info.get("pid")}
         loaded = gamectl.cmd_load_level(a.level, timeout=900)
@@ -719,7 +719,6 @@ def main(argv=None) -> int:
     r.add_argument("--timeout", type=float, default=OVERALL_TIMEOUT_S, help="overall hard timeout in seconds")
     r.add_argument("--out", help="output folder (default H:\\BelfastData\\qa\\drive\\<date_time>)")
     r.add_argument("--gate", action="store_true", help="exit 20 when gate G3 fails")
-    r.add_argument("--allow-daytime", action="store_true", help="allow a launch between 09:00 and 18:00 (only when the user says so)")
     rp = sub.add_parser("replay", help="re-judge a recorded run folder with the current rules (no game)")
     rp.add_argument("dir")
     rp.add_argument("--osm", help="default: the run's routes.json sources.osm_file")

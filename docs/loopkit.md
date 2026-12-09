@@ -63,7 +63,7 @@ The retag itself (Model and Effort cells, status back to `todo`) is **not automa
 | `/next-task <day\|night>` | Next ready task, one per run, start to merge | Haiku 5.5 (pinned) | T-009 (done) |
 | `/status` | At most 15 lines: counts per milestone, doing, blocked, next ready, needs you | session model (not pinned, so the Opus weekly review is not downgraded) | T-009 |
 | `/triage` | Reads only the digest, closes fixed cards, adds Inbox rows, writes `reports/today.md` | Haiku 5.5 + `steward` | needs the digest (T-307, T-309) |
-| `/qa` | Starts `qa/nightly.ps1` once, after the BeamNG-running and 09:00-18:00 checks | Haiku 5.5 | T-309 |
+| `/qa` | Starts `qa/nightly.ps1` once, after the BeamNG-running check | Haiku 5.5 | T-309 |
 | `/truth` | Reports it is not available | Haiku 5.5 | T-503, T-506 |
 | `/vr-review` | `feedback/*.md` notes (and later flag records) into `issues/V-*.md` cards and Inbox rows | Haiku 5.5 + `steward` | notes work now; flag records need T-308 |
 
@@ -76,7 +76,7 @@ Choices that were not given and that T-307/T-308 may change:
 
 ## Branch and merge flow of `/next-task`
 
-`task_state doing` and a local commit on `dev`, then `loop/T-xxx` from `dev`, the agent commits there, plain `git merge loop/T-xxx` on pass, `task_state done`, commit `task.md`, `git push origin dev`. Never `main`. On two fails: `blocked` with the note, commit and push `dev`, branch kept. Night mode first checks for a running `BeamNG*` process and, for `game` rows, the 09:00-18:00 window.
+`task_state doing` and a local commit on `dev`, then `loop/T-xxx` from `dev`, the agent commits there, plain `git merge loop/T-xxx` on pass, `task_state done`, commit `task.md`, `git push origin dev`. Never `main`. On two fails: `blocked` with the note, commit and push `dev`, branch kept. Night mode first checks for a running `BeamNG*` process.
 
 ## Running it
 

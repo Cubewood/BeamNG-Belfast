@@ -7,7 +7,7 @@
 
 `plan` (needs the scene dump, which `run` makes through the game when it is missing) assigns one planted fault
 to each of N driver's-eye poses of a junction sweep (docs/junction_sweep.md) and writes qa/eval/plan.json.
-`run` starts the QA game through tools/gamectl.py (refuses if any BeamNG process exists or it is 09:00-18:00),
+`run` starts the QA game through tools/gamectl.py (refuses if any BeamNG process exists),
 loads belfast_slice, and for every planned frame: breaks the live scene through Lua (hide or re-material
 DecalRoads, move road nodes, raise or cut terrain cells, create TSStatic props), re-takes the sweep's shot at that
 pose (qa/junction_sweep.take_shot), then puts everything back. Nothing on disk changes (no level file, no zip);
@@ -586,10 +586,6 @@ def cmd_plan(a) -> int:
 
 # ------------------------------------------------------------------------------- run (game)
 
-def in_blocked_hours() -> bool:
-    return 9 <= dt.datetime.now().hour < 18
-
-
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -662,10 +658,6 @@ def cmd_run(a) -> int:
         # baseline: an untouched frame must look like the sweep's
         for n, fr in enumerate(plan["frames"], 1):
             link.check()
-            if in_blocked_hours():
-                log("it is 09:00 or later: stopping")
-                rc = js.EXIT_INCOMPLETE
-                break
             if only and fr["frame"] not in only:
                 continue
             if fr["frame"] in caps["frames"] and caps["frames"][fr["frame"]].get("ok") and not only:
@@ -837,9 +829,6 @@ def main(argv=None) -> int:
             p.add_argument("--replan", action="store_true")
             p.add_argument("--timeout", type=float, default=3000.0)
     a = ap.parse_args(argv)
-    if a.cmd == "run" and in_blocked_hours():
-        print("refusing: 09:00-18:00", file=sys.stderr)
-        return 3
     return {"plan": cmd_plan, "run": cmd_run, "assemble": cmd_assemble}[a.cmd](a)
 
 
