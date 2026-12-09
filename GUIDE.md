@@ -13,9 +13,9 @@ flowchart TD
   You[You: decisions, requests, VR drives] --> Q[task.md queue]
   Q --> B[Build loop: one task per run]
   B --> D[dev branch]
-  D --> N[Nightly QA: scripts and local Qwen]
+  D --> N[QA run, started by you: scripts and local Qwen]
   N --> R[Digest and issue cards]
-  R --> T[Morning triage: Haiku]
+  R --> T[Triage: Haiku]
   T --> Q
   R --> S[Street truth check: Mapillary and Qwen]
   S --> F[Road fixes in data/overrides]
@@ -27,9 +27,9 @@ flowchart TD
 | Loop | Starts | Who does the work | Claude usage | Produces |
 |---|---|---|---|---|
 | Build | Schedule, or you | The model tagged on each task | Medium, one task per run | Code on `dev`, updated `task.md` |
-| Nightly QA | 01:00, Windows Task Scheduler | Scripts and local Qwen | None | `DIGEST.md`, issue cards |
-| Triage | 06:30 schedule | Haiku 5.5 | Very low | Updated queue, `reports/today.md` |
-| Street truth | Part of nightly, once M5 is done | Local Qwen, then Sonnet for fixes | Low | Road fixes with evidence |
+| QA run | You, in a session (`/qa`) | Scripts and local Qwen | None | `DIGEST.md`, issue cards in the run folder |
+| Triage | After a QA run (`/triage`) | Haiku 5.5 | Very low | Updated queue, `reports/today.md` |
+| Street truth | Part of the QA run, once M5 is done | Local Qwen, then Sonnet for fixes | Low | Road fixes with evidence |
 | VR review | You, when you have time | You, then Haiku | Very low | Issue cards from your flags |
 
 ## 2. First-time setup
@@ -75,21 +75,21 @@ Each run does this:
 4. If the check passes, the work merges to `dev` and the status becomes `done`.
 5. If it fails twice, the status becomes `blocked` with a note. It then escalates as described in section 5.1 of `task.md`.
 
-Runs at night also take tasks that need the game or the local model. Day-mode runs take only tasks that need neither the game nor the local model.
+Runs you start in a session may also take tasks that need the game or the local model (`tools/gamectl.py` holds the GPU lock). Day-mode runs take only tasks that need neither the game nor the local model.
 
-### Nightly QA
+### QA run
 
-`qa\nightly.ps1` runs without any LLM session:
+You start `qa\run_qa.ps1` in a session (or say `/qa`); nothing is scheduled. It needs no LLM, takes about an hour, and refuses to start while BeamNG is running. Details in `docs/qa_run.md`.
 
-1. Builds the current `dev`.
-2. Runs static checks. If they fail, it stops here and reports.
+1. Builds the current `dev` (or `-Ref`) in its own worktree under `H:\BelfastData\qa_run`.
+2. Runs static checks. A G0 failure is recorded and the run goes on (the accepted build has known residuals).
 3. Launches BeamNG in the throwaway profile with MCP on. Runs surface probes, AI drives and the junction camera sweep.
 4. Closes the game and loads Qwen to judge the frames and sort the logs.
-5. Unloads Qwen, writes `DIGEST.md` and issue cards, and leaves nothing running.
+5. Unloads Qwen, writes `DIGEST.md` and issue cards into the run folder, checks that nothing is left running, and prints the gate results.
 
 ### Triage
 
-At 06:30 Haiku reads only the digest. It closes fixed issues, adds new tasks to the queue with model tags, and writes `reports/today.md` in under 20 lines.
+After a QA run Haiku reads only the digest. It copies the cards worth keeping into `issues/` on `dev`, closes fixed issues, adds new tasks to the queue with model tags, and writes `reports/today.md` in under 20 lines.
 
 ### Street truth check
 
@@ -133,7 +133,7 @@ Claude creates these at T-011. Check them in the app's scheduled tasks page. All
 
 Haiku is only the dispatcher in the two Builder tasks. Each task still runs on its tagged model.
 
-Nightly QA is separate: T-309 registers `qa\nightly.ps1` in Windows Task Scheduler at 01:00, because it can run for hours and needs no LLM session.
+The QA run is not scheduled: the PC is not left on overnight, so you start it in a session (`/qa`). It runs for about an hour and needs no LLM session.
 
 Use **Auto** permission mode for these tasks. T-004's deny rules still apply in that mode. A run that hits a permission prompt waits until you answer it, so a run that looks stuck is usually waiting on you.
 
@@ -217,7 +217,7 @@ The model takes most of the 4090's 24 GB. QA therefore captures frames first, cl
 | What you see | Likely cause | What to do |
 |---|---|---|
 | A scheduled run looks stuck | It is waiting for a permission prompt | Open that run and answer. Ask Claude to add a narrow allow rule if it recurs |
-| No digest this morning | The PC slept, or nightly QA failed | Read `H:\BelfastData\reports\latest\nightly.log` |
+| A QA run gave no digest | A stage failed or timed out | Read `H:\BelfastData\reports\latest\qa_run.log` and `summary.json` |
 | "Game lock held" errors | An earlier run ended badly | Say "clear the game lock", after checking the game is not running |
 | Everything broke after a BeamNG update | The game changed | Say "run T-706" |
 | Out-of-memory errors | The model and game overlapped | Run `lms unload --all` |
@@ -225,4 +225,4 @@ The model takes most of the 4090's 24 GB. QA therefore captures frames first, cl
 | Runs fail with usage-limit errors | You reached your plan's limit | Runs resume after the limit resets. Turn the dials down |
 | The map feels wrong in VR but all gates pass | A gate is missing something | Flag it and write notes. Each VR finding should end up as an automatic check |
 
-**To stop everything:** turn off the schedules in the app, disable the `BelfastQA` task in Windows Task Scheduler, close any BeamNG window opened by QA, and run `lms unload --all`.
+**To stop everything:** turn off the schedules in the app, stop a running `qa\run_qa.ps1` (Ctrl+C), close any BeamNG window opened by QA, and run `lms unload --all`.

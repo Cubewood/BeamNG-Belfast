@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Morning triage for BeamNG Belfast. Reads only the nightly digest, closes fixed issues, adds new Inbox tasks with model tags, and writes reports/today.md (under 20 lines). Exits cleanly when there is no digest yet.
+description: Morning triage for BeamNG Belfast. Reads only the digest of the last QA run, closes fixed issues, adds new Inbox tasks with model tags, and writes reports/today.md (under 20 lines). Exits cleanly when there is no digest yet.
 disable-model-invocation: true
 model: claude-haiku-5-5
 effort: medium
@@ -12,7 +12,7 @@ You are the dispatcher for triage. Read ONLY the digest, never raw logs or image
 ## 1. Find the digest
 
 T-307 will define where `DIGEST.md` is written. Until it does, check these two paths in order and use the first that exists:
-1. `H:\BelfastData\reports\latest\DIGEST.md` (chosen first: the nightly run writes its output next to the other build data on H:, outside the public repo)
+1. `H:\BelfastData\reports\latest\DIGEST.md` (chosen first: the QA run writes its output next to the other build data on H:, outside the public repo)
 2. `reports/DIGEST.md` in the repository (fallback: `reports/` is the repo's ignored runtime-output folder)
 
 Check each with PowerShell `Test-Path`. If neither exists, reply exactly `No digest yet (T-307 and T-309 write it). Nothing to triage.` and stop. Write no file.

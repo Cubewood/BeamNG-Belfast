@@ -8,7 +8,7 @@
   "qa_run_root": "H:\\BelfastData\\qa_run",
   "reports_latest": "H:\\BelfastData\\reports\\latest",
   "qa_mods_dir": "H:\\BeamNG-QA\\profile\\current\\mods",
-  "issues_dir": "H:\\Claude\\BeamNGBelfast\\issues",
+  "issues_dir": "",
   "overall_timeout_s": 10800,
   "stop_on_g0_fail": false,
   "keep_build_days": 14,

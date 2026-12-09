@@ -14,7 +14,7 @@
 | G3 | `qa/drive_suite.py run --gate` (starts and stops its own game) | G3 |
 | sweep | `qa/junction_sweep.py run` | none (frames for G4) |
 | G4 | `qa/image_judge.py --manifest <sweep>` (local Qwen; the game is closed by now) | G4: no findings (the review queue is not counted) |
-| digest | `qa/digest.py` over the static, probe, drive and sweep folders, cards into `issues_dir`, `DIGEST.md` into `<run>\digest` | none |
+| digest | `qa/digest.py` over the static, probe, drive and sweep folders, cards into `<run>\issues` (seeded with the ref's committed cards), `DIGEST.md` into `<run>\digest` | none |
 | cleanup | always: `gamectl stop` if a game state file exists, `vlm.py unload`, stop the LM Studio server only if it was down before the run, remove the lock, then the leftovers check | none |
 
 If the build fails the install and all game stages are skipped (digest and cleanup still run). A game that does not start or a level that does not load skips G3, the sweep and G4. The run has one overall timeout (`overall_timeout_s`, default 3 h): no stage starts after it, and a stage's own timeout is cut to what is left.
@@ -68,7 +68,7 @@ Parameters: `-Ref` (default `ref_default`, local `dev`), `-Only` and `-Skip` (st
 
 ## Notes
 
-- The digest writes issue cards into `issues_dir` (the main checkout's `issues\`), so a run leaves uncommitted card changes there for triage. Tests should pass `-IssuesDir`.
+- The digest writes issue cards into `<run>\issues`, first filled with the ref's committed `issues\Q-*.md` so ids continue and known defects match. A run never writes into a checkout. Triage copies the cards worth keeping into `issues\` on `dev`. `issues_dir` in the config or `-IssuesDir` overrides the folder. The G0 lint baseline alone gives about 280 cards (t406i, 9 Dec 2026), so do not commit a run's cards wholesale.
 - Known G0 baseline on the t406i build: `qa/static_checks` exits 1 (high findings from known residuals). The run records it and carries on.
 - Console errors that are the game's own are listed in `log_error_ignore`.
 - Never pass the game's remote-MCP flag; `gamectl.py` never does.

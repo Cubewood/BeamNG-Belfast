@@ -36,7 +36,7 @@ The list follows the defect kinds in `docs/decisions/001-generator.md`. The prom
 | `image_judge_results.json` | header (model, prompt, schema, config hash, GPU memory baseline / loaded / after, `back_to_baseline`), `frames{shot id: {result{defect_type, confidence, reason}, tokens, seconds, attempts, judged_at} or {error}}`, `summary` (frames, judged, `by_defect_type`, last run) |
 | `findings_image_judge.json` | `source: image_judge`, `run` = the sweep's start time, one finding per frame with a defect at or above its type's threshold (`TYPE_MIN_CONFIDENCE`, measured in T-306; `--min-confidence X` sets one floor for all types), plus a `review_queue` list (same fields) for untrusted types at 0.7 or more: `kind` = defect type, `x`, `y` = the junction, `where` = junction id and distance, `severity` (high at 0.85 and above, else medium), `value`, `metric`, `detail` = the reason, `image` = frame path |
 
-The digest merges findings of one kind within 20 m, so the 30 m and 10 m frames of a junction give one card. Run it with `qa/digest.py --input <sweep dir>` (or let the nightly run scan `H:\BelfastData\qa`).
+The digest merges findings of one kind within 20 m, so the 30 m and 10 m frames of a junction give one card. Run it with `qa/digest.py --input <sweep dir>` (or let the QA run, `qa/run_qa.ps1`, pass its sweep folder).
 
 ## Limits
 

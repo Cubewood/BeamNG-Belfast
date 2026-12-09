@@ -37,7 +37,8 @@
 .PARAMETER Zip
     Use this zip instead of building (for -Only G0 and so on).
 .PARAMETER IssuesDir
-    Override issues_dir in the config (issue cards are written here).
+    Override issues_dir in the config (issue cards are written here). Both empty: the run
+    folder's issues\, seeded with the ref's committed cards.
 #>
 [CmdletBinding()]
 param(
@@ -832,20 +833,29 @@ function Invoke-DigestStage {
     foreach ($d in @($St.staticDir, $St.probeDir, $St.driveDir, $St.sweepDir)) {
         if ($d -and ($DryRun -or (Test-Path -LiteralPath $d))) { $inputs += $d }
     }
-    $a = @()
-    if ($inputs.Count -gt 0) { $a += '--input'; $a += $inputs }
-    else { $a += @('--input', (Join-Path $RunDir 'no-inputs')) }
-    $a += @('--issues', $IssuesPath, '--reports', $digestDir)
+    # Cards go to the run folder unless -IssuesDir or issues_dir says otherwise. The folder is
+    # seeded with the ref's committed cards so ids continue and known defects match; triage
+    # copies the cards worth keeping into issues/ on dev. A run never writes into a checkout.
+    $issues = $IssuesPath
+    if (-not $issues) {
+        $issues = Join-Path $RunDir 'issues'
+        if ($DryRun) { Write-Log "DRYRUN would: seed $issues from $(Join-Path $Src 'issues')" }
+        else {
+            New-Item -ItemType Directory -Force -Path $issues | Out-Null
+            $seed = Join-Path $Src 'issues'
+            if (Test-Path -LiteralPath $seed) { Copy-Item -Path (Join-Path $seed 'Q-*.md') -Destination $issues -Force -ErrorAction SilentlyContinue }
+        }
+    }
     # --input is repeatable, one value each
     $args2 = @()
     foreach ($i in $inputs) { $args2 += @('--input', $i) }
     if ($inputs.Count -eq 0) { $args2 += @('--input', (Join-Path $RunDir 'no-inputs')) }
-    $args2 += @('--issues', $IssuesPath, '--reports', $digestDir)
+    $args2 += @('--issues', $issues, '--reports', $digestDir)
     $r = Invoke-Py -Label 'digest' -With @() -Script (Join-Path $Src 'qa\digest.py') -ScriptArgs $args2 -TimeoutS ([int]$Cfg.timeouts_s.digest)
     if ($DryRun) { return }
     Add-Cmd $rec 'digest' $r
     $rec.outputs.digest = (Join-Path $digestDir 'DIGEST.md')
-    $rec.outputs.issues_dir = $IssuesPath
+    $rec.outputs.issues_dir = $issues
     $rec.outputs.inputs = $inputs
     if ($r.ExitCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $digestDir 'DIGEST.md'))) { Close-Rec $rec 'ok' '' 0 }
     else { Close-Rec $rec 'error' "digest exit $($r.ExitCode)" $r.ExitCode }
