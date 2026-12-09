@@ -41,7 +41,7 @@ VALID_MODEL_IDS = {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
 ALIASES = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
 EXPECTED_SKILLS = ["next-task", "status", "triage", "qa", "truth", "vr-review"]
 # Paths that a command may name before the task that builds them is done.
-NOT_BUILT_YET = {"qa/nightly.ps1"}
+NOT_BUILT_YET = {"qa/run_qa.ps1"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 AGENT_KEYS = {"name", "description", "tools", "disallowedTools", "model", "permissionMode", "maxTurns",
               "skills", "mcpServers", "hooks", "memory", "background", "effort", "isolation", "color",
@@ -153,7 +153,7 @@ def test_skill_tool_paths_exist(name):
     text = (SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
     for rel in tool_paths_in(text):
         if rel in NOT_BUILT_YET:
-            continue  # qa/nightly.ps1 appears with T-309; the command checks for it at run time
+            continue  # qa/run_qa.ps1 is built in T-309; the command checks for it at run time
         assert (ROOT / rel).is_file(), f"{name} references missing {rel}"
 
 

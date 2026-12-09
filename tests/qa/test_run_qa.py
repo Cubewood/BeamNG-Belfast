@@ -1,4 +1,4 @@
-"""Static checks of qa/nightly.ps1, config/nightly.json and docs/nightly.md. No game, no model, nothing is run."""
+"""Static checks of qa/run_qa.ps1, config/qa_run.json and docs/qa_run.md. No game, no model, nothing is run."""
 import json
 import re
 import shutil
@@ -8,16 +8,16 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "qa" / "nightly.ps1"
-CONFIG = ROOT / "config" / "nightly.json"
-DOC = ROOT / "docs" / "nightly.md"
+SCRIPT = ROOT / "qa" / "run_qa.ps1"
+CONFIG = ROOT / "config" / "qa_run.json"
+DOC = ROOT / "docs" / "qa_run.md"
 STAGES = ("build", "G0", "install", "G1G2", "G3", "sweep", "G4", "digest")
 
 
 def test_config_has_what_the_script_reads():
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
-    for key in ("area", "dem", "level", "ref_default", "main_repo", "nightly_root", "reports_latest", "qa_mods_dir",
-                "issues_dir", "refuse_from", "refuse_to", "deadline", "hard_stop", "stop_on_g0_fail",
+    for key in ("area", "dem", "level", "ref_default", "main_repo", "qa_run_root", "reports_latest", "qa_mods_dir",
+                "issues_dir", "overall_timeout_s", "stop_on_g0_fail",
                 "keep_build_days", "timeouts_s", "log_error_ignore"):
         assert key in cfg, key
     for t in ("prepare", "build", "G0", "install", "game_start", "game_load", "game_probes", "game_log",
@@ -42,8 +42,15 @@ def test_script_is_ascii_and_documented():
     for stage in STAGES:
         assert stage in doc, stage
         assert f"'{stage}'" in text, stage
-    for code in range(6):
-        assert re.search(rf"^\| {code} \|", doc, re.M), f"exit code {code} missing in docs/nightly.md"
+    for code in (0, 1, 2, 3, 4, 5):
+        assert re.search(rf"^\| {code} \|", doc, re.M), f"exit code {code} missing in docs/qa_run.md"
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="needs Windows PowerShell")
+def test_script_has_no_clock_rules():
+    text = SCRIPT.read_text(encoding="utf-8").lower()
+    for gone in ("allowdaytime", "allow-daytime", "09:00", "18:00", "nightly", "reexec", "noupdate"):
+        assert gone not in text, gone
 
 
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="needs Windows PowerShell")

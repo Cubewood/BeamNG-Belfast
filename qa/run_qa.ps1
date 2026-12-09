@@ -1,34 +1,33 @@
 <#
 .SYNOPSIS
-    Nightly QA for the Belfast map (T-309): build, G0 to G4, digest, clean shutdown. No LLM session.
+    QA run for the Belfast map (T-309): build, G0 to G4, digest, clean shutdown. Started by hand or with /qa.
 
 .DESCRIPTION
-    What it does (docs/nightly.md has the details):
-      1. Preflight: exit at once, changing nothing, if any BeamNG process exists (exit 2), if it is
-         09:00-18:00 and -AllowDaytime is not given (exit 3), or if another nightly run holds
-         H:\BelfastData\nightly\nightly.lock (exit 4).
-      2. Source: a dedicated git worktree H:\BelfastData\nightly\src, detached at -Ref (default: local dev),
+    What it does (docs/qa_run.md has the details):
+      1. Preflight: exit at once, changing nothing, if any BeamNG process exists (exit 2) or another
+         QA run holds H:\BelfastData\qa_run\qa_run.lock (exit 4).
+      2. Source: a dedicated git worktree H:\BelfastData\qa_run\src, detached at -Ref (default: local dev),
          plus a plain clone of MapNG at the pinned commit with the belfast patches applied.
       3. Stages: build, G0, install, G1G2, G3, sweep, G4, digest. Each external command is a child process
-         with a timeout; on timeout only that child's process tree is killed.
+         with a timeout; on timeout only that child's process tree is killed. One overall timeout
+         (overall_timeout_s in the config) stops new stages from starting.
       4. Cleanup, always: stop our game, unload the local model, stop the LM Studio server if it was not
          running before, remove the lock, then check that nothing is left running.
 
-    Output: H:\BelfastData\nightly\runs\<yyyy-MM-dd_HHmmss>\ (nightly.log, summary.json, build, static, digest,
-    logs), copied to H:\BelfastData\reports\latest\ (nightly.log, summary.json, DIGEST.md).
+    Needs no console input. Ends by printing a short result block (run folder, gates, installed zip,
+    leftovers, DIGEST.md path).
+
+    Output: H:\BelfastData\qa_run\runs\<yyyy-MM-dd_HHmmss>\ (qa_run.log, summary.json, build, static, digest,
+    logs), copied to H:\BelfastData\reports\latest\ (qa_run.log, summary.json, DIGEST.md).
 
     Exit codes: 0 ran to the end and nothing is left running (gate results are in summary.json, not here);
     1 tool error (the script failed, or a stage ended in error or timeout); 2 BeamNG already running;
-    3 daytime; 4 another nightly run holds the lock; 5 something was left running.
+    4 another QA run holds the lock; 5 something was left running. (3 is retired.)
 
-    This script never registers a scheduled task. qa\nightly_task.ps1 does that.
+    This script never registers a scheduled task.
 
 .PARAMETER Ref
-    Git ref to test (default: ref_default in config\nightly.json, local dev).
-.PARAMETER AllowDaytime
-    Allow a run between 09:00 and 18:00 and ignore the 08:30 deadline. Never for the unattended run.
-.PARAMETER NoUpdate
-    Do not re-run a newer copy of this script found in the checkout (used for the re-run itself).
+    Git ref to test (default: ref_default in config\qa_run.json, local dev).
 .PARAMETER Only
     Run only these stages: build, G0, install, G1G2, G3, sweep, G4, digest (G1 and G2 mean G1G2).
 .PARAMETER Skip
@@ -43,15 +42,12 @@
 [CmdletBinding()]
 param(
     [string]$Ref = '',
-    [switch]$AllowDaytime,
-    [switch]$NoUpdate,
     [string[]]$Only = @(),
     [string[]]$Skip = @(),
     [switch]$DryRun,
     [string]$Zip = '',
     [string]$IssuesDir = '',
-    [string]$ConfigPath = '',
-    [string]$ResumeRunDir = ''
+    [string]$ConfigPath = ''
 )
 
 Set-StrictMode -Version 2.0
@@ -60,7 +56,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $ScriptPath = $PSCommandPath
 $ScriptRepo = Split-Path -Parent (Split-Path -Parent $ScriptPath)
-if (-not $ConfigPath) { $ConfigPath = Join-Path $ScriptRepo 'config\nightly.json' }
+if (-not $ConfigPath) { $ConfigPath = Join-Path $ScriptRepo 'config\qa_run.json' }
 $Cfg = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 if (-not $Ref) { $Ref = [string]$Cfg.ref_default }
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
@@ -76,13 +72,13 @@ $Skip = @($Skip | ForEach-Object { ConvertTo-StageName $_ })
 
 # ------------------------------------------------------------------ constants and paths
 $MainRepo = [string]$Cfg.main_repo
-$NightlyRoot = [string]$Cfg.nightly_root
-$Src = Join-Path $NightlyRoot 'src'
-$MapngDir = Join-Path $NightlyRoot 'mapng'
-$RunsRoot = Join-Path $NightlyRoot 'runs'
-$StampDir = Join-Path $NightlyRoot 'stamps'
-$PrevDir = Join-Path $NightlyRoot 'previous'
-$LockPath = Join-Path $NightlyRoot 'nightly.lock'
+$QaRunRoot = [string]$Cfg.qa_run_root
+$Src = Join-Path $QaRunRoot 'src'
+$MapngDir = Join-Path $QaRunRoot 'mapng'
+$RunsRoot = Join-Path $QaRunRoot 'runs'
+$StampDir = Join-Path $QaRunRoot 'stamps'
+$PrevDir = Join-Path $QaRunRoot 'previous'
+$LockPath = Join-Path $QaRunRoot 'qa_run.lock'
 $LatestDir = [string]$Cfg.reports_latest
 $QaRoot = 'H:\BelfastData\qa'
 $GpuLock = 'H:\BelfastData\gpu.lock'
@@ -102,9 +98,7 @@ $env:PYTHONUNBUFFERED = '1'
 $env:PYTHONUTF8 = '1'
 
 $StartedAt = Get-Date
-$DeadlineDt = [datetime]::MaxValue
-$HardStopDt = [datetime]::MaxValue
-$ReexecDone = $false
+$OverallEnd = $StartedAt.AddSeconds([int]$Cfg.overall_timeout_s)
 $Stamp = $StartedAt.ToString('yyyy-MM-dd_HHmmss')
 $RunDir = ''
 $LogDir = ''
@@ -119,10 +113,10 @@ $St = @{
     toolError = $false; srcSha = ''; mapngPin = ''; leftovers = @(); why = ''
 }
 $Sum = [ordered]@{
-    tool = 'qa/nightly.ps1'; started = $StartedAt.ToString('s'); finished = $null; ref = $Ref; ref_sha = ''
-    dry_run = [bool]$DryRun; allow_daytime = [bool]$AllowDaytime; only = $Only; skip = $Skip
+    tool = 'qa/run_qa.ps1'; started = $StartedAt.ToString('s'); finished = $null; ref = $Ref; ref_sha = ''
+    dry_run = [bool]$DryRun; only = $Only; skip = $Skip
     area = [string]$Cfg.area; dem = [string]$Cfg.dem; level = $Level; run_dir = ''
-    deadline = $null; hard_stop = $null; exit_code = $null; exit_meaning = ''
+    overall_deadline = $OverallEnd.ToString('s'); exit_code = $null; exit_meaning = ''
     installed_zip = [ordered]@{ target = $InstallTarget; sha256 = ''; replaced_sha256 = ''; replaced_copy = '' }
     mapng = [ordered]@{ pin = ''; dir = $MapngDir }
     lm_studio_server_running_before = $false; gpu_lock_at_start = ''
@@ -130,12 +124,6 @@ $Sum = [ordered]@{
 }
 
 function Write-Log([string]$Msg) { Write-Host ("[{0}] {1}" -f (Get-Date).ToString('HH:mm:ss'), $Msg) }
-
-function Get-NextAt([datetime]$From, [string]$HHmm) {
-    $t = $From.Date + [TimeSpan]::Parse($HHmm)
-    if ($t -le $From) { $t = $t.AddDays(1) }
-    return $t
-}
 
 # ------------------------------------------------------------------ summary
 function Save-Summary {
@@ -183,12 +171,11 @@ function Test-Selected([string]$Name) {
 }
 
 function Get-Remaining {
-    return ($HardStopDt - (Get-Date)).TotalSeconds
+    return ($OverallEnd - (Get-Date)).TotalSeconds
 }
 
 function Test-PastDeadline {
-    if ($AllowDaytime) { return $false }
-    return ((Get-Date) -ge $DeadlineDt)
+    return ((Get-Date) -ge $OverallEnd)
 }
 
 # Returns $true if the stage should run; otherwise records why not.
@@ -204,7 +191,7 @@ function Test-StageStart([string]$Name, [string]$BlockReason, [bool]$UseDeadline
         return $false
     }
     if ($UseDeadline -and (Test-PastDeadline)) {
-        $St.why = 'deadline ' + [string]$Cfg.deadline + ' passed before the stage could start'
+        $St.why = 'overall timeout (' + [string]$Cfg.overall_timeout_s + ' s) reached before the stage could start'
         if (-not $DryRun) { Add-SkipRec $Name 'skipped' $St.why }
         return $false
     }
@@ -213,10 +200,8 @@ function Test-StageStart([string]$Name, [string]$BlockReason, [bool]$UseDeadline
 
 function Get-StageTimeout([string]$Key) {
     $t = [int]$Cfg.timeouts_s.$Key
-    if (-not $AllowDaytime) {
-        $rem = [int][math]::Floor((Get-Remaining))
-        if ($rem -lt $t) { $t = $rem }
-    }
+    $rem = [int][math]::Floor((Get-Remaining))
+    if ($rem -lt $t) { $t = $rem }
     return $t
 }
 
@@ -341,15 +326,6 @@ function Get-FileSha([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
 }
 
-# hash of a text file with CR removed, so LF and CRLF checkouts of the same script compare equal
-function Get-TextSha([string]$Path) {
-    $bytes = [System.IO.File]::ReadAllBytes($Path)
-    $clean = New-Object System.Collections.Generic.List[byte]
-    foreach ($b in $bytes) { if ($b -ne 13) { $clean.Add($b) } }
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    return ([System.BitConverter]::ToString($sha.ComputeHash($clean.ToArray()))).Replace('-', '').ToLower()
-}
-
 # ------------------------------------------------------------------ preflight
 function Test-BeamNgRunning {
     return @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'BeamNG*' }).Count -gt 0
@@ -373,8 +349,8 @@ function Get-LockOwner {
 }
 
 function Enter-Lock {
-    # one nightly at a time; a lock whose pid is dead is stale
-    New-Item -ItemType Directory -Force -Path $NightlyRoot | Out-Null
+    # one QA run at a time; a lock whose pid is dead is stale
+    New-Item -ItemType Directory -Force -Path $QaRunRoot | Out-Null
     for ($i = 0; $i -lt 2; $i++) {
         try {
             $fs = [System.IO.File]::Open($LockPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
@@ -389,7 +365,7 @@ function Enter-Lock {
             $alive = $false
             if ($owner -gt 0) { $alive = [bool](Get-Process -Id $owner -ErrorAction SilentlyContinue) }
             if ($alive) { return $false }
-            Write-Host "stale nightly lock (pid $owner is not running); removing it"
+            Write-Host "stale QA run lock (pid $owner is not running); removing it"
             Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue
         }
     }
@@ -423,7 +399,7 @@ function Get-Descendants([int]$RootPid) {
     return $found.ToArray()
 }
 
-# Returns 'ok', or 'reexec' when the checkout holds a newer copy of this script.
+# Returns 'ok' or 'failed'.
 function Invoke-Prepare {
     $rec = $null
     if (-not $DryRun) { $rec = New-Rec 'prepare' }
@@ -451,9 +427,9 @@ function Invoke-Prepare {
             return 'ok'
         }
 
-        New-Item -ItemType Directory -Force -Path $NightlyRoot, $StampDir, $PrevDir | Out-Null
+        New-Item -ItemType Directory -Force -Path $QaRunRoot, $StampDir, $PrevDir | Out-Null
         # --- source worktree
-        Assert-Path $Src (Join-Path $NightlyRoot 'src')
+        Assert-Path $Src (Join-Path $QaRunRoot 'src')
         if (-not (Test-Path -LiteralPath (Join-Path $Src '.git'))) {
             if (Test-Path -LiteralPath $Src) {
                 $n = @(Get-ChildItem -LiteralPath $Src -Force -ErrorAction SilentlyContinue).Count
@@ -464,7 +440,7 @@ function Invoke-Prepare {
             Write-Log "creating worktree $Src"
             Invoke-Git -GitArgs @('-C', $MainRepo, 'worktree', 'add', '--detach', $Src, $sha) | Out-Null
         }
-        Assert-Path $Src (Join-Path $NightlyRoot 'src')
+        Assert-Path $Src (Join-Path $QaRunRoot 'src')
         $top = (@(Invoke-Git -GitArgs @('-C', $Src, 'rev-parse', '--show-toplevel')))[0]
         Assert-Path ($top -replace '/', '\') $Src
         Invoke-Git -GitArgs @('-C', $Src, 'checkout', '--quiet', '--detach', '--force', $sha) | Out-Null
@@ -473,19 +449,6 @@ function Invoke-Prepare {
         $head = (@(Invoke-Git -GitArgs @('-C', $Src, 'rev-parse', 'HEAD')))[0]
         if ($head -ne $sha) { throw "worktree is at $head, wanted $sha" }
         Write-Log "source worktree ready at $head"
-
-        # --- self-update
-        if (-not $NoUpdate) {
-            $mine = [System.IO.Path]::GetFullPath($ScriptPath)
-            $theirs = Join-Path $Src 'qa\nightly.ps1'
-            if ($mine -ine [System.IO.Path]::GetFullPath($theirs) -and (Test-Path -LiteralPath $theirs)) {
-                if ((Get-TextSha $mine) -ne (Get-TextSha $theirs)) {
-                    Write-Log "the checkout has a different qa\nightly.ps1: re-running that copy once"
-                    Close-Rec $rec 'ok' 're-running the checked-out nightly.ps1' $null
-                    return 'reexec'
-                }
-            }
-        }
 
         # --- MapNG: plain clone from the local module repository, no network
         $modRepo = Join-Path $MainRepo '.git\modules\third_party\mapng'
@@ -497,7 +460,7 @@ function Invoke-Prepare {
             Write-Log "cloning MapNG from $modRepo"
             Invoke-Git -GitArgs @('clone', '--no-checkout', '--quiet', $modRepo, $MapngDir) | Out-Null
         }
-        Assert-Path $MapngDir (Join-Path $NightlyRoot 'mapng')
+        Assert-Path $MapngDir (Join-Path $QaRunRoot 'mapng')
         $have = Invoke-Git -GitArgs @('-C', $MapngDir, 'cat-file', '-e', "$pin^{commit}") -AllowFail
         if ($have.Code -ne 0) {
             Write-Log "pinned commit not in the clone: fetching from the local module repository"
@@ -507,8 +470,8 @@ function Invoke-Prepare {
         $patchState = Invoke-Child -Label 'mapng-patches-status' -File (Get-Uv) -ArgList (Get-PyArgs @() $py @('status')) -TimeoutS 300 -WorkDir $Src
         $dirty = @(Invoke-Git -GitArgs @('-C', $MapngDir, 'status', '--porcelain', '--untracked-files=no'))
         if ($patchState.ExitCode -ne 0 -or $dirty.Count -gt 0) {
-            Write-Log "MapNG is not at pin + patches: resetting the nightly clone and applying the series"
-            Assert-Path $MapngDir (Join-Path $NightlyRoot 'mapng')
+            Write-Log "MapNG is not at pin + patches: resetting the QA run clone and applying the series"
+            Assert-Path $MapngDir (Join-Path $QaRunRoot 'mapng')
             Invoke-Git -GitArgs @('-C', $MapngDir, 'reset', '--hard', '--quiet') | Out-Null
             Invoke-Git -GitArgs @('-C', $MapngDir, 'checkout', '--quiet', '--detach', $pin) | Out-Null
             $ap = Invoke-Child -Label 'mapng-patches-apply' -File (Get-Uv) -ArgList (Get-PyArgs @() $py @('apply', '--reset')) -TimeoutS 600 -WorkDir $Src
@@ -700,7 +663,7 @@ function Invoke-G1G2Stage {
         if (-not $DryRun) { Add-Cmd $rec 'gamectl-start' $r }
         if (-not $DryRun -and $r.ExitCode -ne 0) {
             $why = "gamectl start exit $($r.ExitCode)" + $(if ($r.TimedOut) { ' (timed out)' } else { '' })
-            $refused = @(2, 3, 4) -contains $r.ExitCode
+            $refused = @(2, 4) -contains $r.ExitCode
             Set-Gate 'G1' $(if ($refused) { 'not-run' } else { 'fail' }) $why
             Set-Gate 'G2' 'not-run' $why
             $St.gameFail = "game did not start: $why"
@@ -930,7 +893,7 @@ function Invoke-Cleanup {
     catch { Write-Log ("cleanup: vlm unload failed: " + $_.Exception.Message) }
     try {
         if (-not $St.lmWasUp -and (Test-LmServer)) {
-            Write-Log 'cleanup: LM Studio server was not running before the night: stopping it'
+            Write-Log 'cleanup: LM Studio server was not running before the run: stopping it'
             & $LmsExe server stop
         }
     }
@@ -954,7 +917,7 @@ function Get-Leftovers {
     $models = Get-LmModels
     if (-not $models.Ok) { Write-Log 'leftovers: lms ps could not be read (not counted)' }
     else { foreach ($m in $models.Models) { $left += ("model loaded: " + $m) } }
-    if ((Test-LmServer) -and -not $St.lmWasUp) { $left += 'LM Studio server is running (it was not before the night)' }
+    if ((Test-LmServer) -and -not $St.lmWasUp) { $left += 'LM Studio server is running (it was not before the run)' }
     foreach ($d in (Get-Descendants $PID)) {
         if ($d.Name -ieq 'conhost.exe' -or $d.Name -ieq 'WmiPrvSE.exe') { continue }
         $left += ("live child of ours: {0} pid {1}" -f $d.Name, $d.ProcessId)
@@ -985,10 +948,30 @@ function Remove-OldBuildZips {
 # ------------------------------------------------------------------ main
 $ExitMeaning = @{
     0 = 'ran to the end, nothing left running'; 1 = 'tool error'; 2 = 'BeamNG already running'
-    3 = 'daytime (09:00-18:00) without -AllowDaytime'; 4 = 'another nightly run holds the lock'; 5 = 'something was left running'
+    4 = 'another QA run holds the lock'; 5 = 'something was left running'
 }
 
-Write-Host ("nightly.ps1 {0}  ref={1}  only=[{2}] skip=[{3}] dry-run={4} allow-daytime={5}" -f $Stamp, $Ref, ($Only -join ','), ($Skip -join ','), [bool]$DryRun, [bool]$AllowDaytime)
+# the short block printed last (and copied into the log): what a caller needs to know
+function Write-ResultBlock {
+    $digest = Join-Path $RunDir 'digest\DIGEST.md'
+    Write-Host ''
+    Write-Host '==== QA run result ===='
+    Write-Host ("run folder : {0}" -f $RunDir)
+    Write-Host ("ref        : {0} ({1})" -f $Ref, $Sum.ref_sha)
+    foreach ($g in $Gates.Keys) { Write-Host ("{0,-3}        : {1}  {2}" -f $g, $Gates[$g].result, $Gates[$g].reason) }
+    $zipNow = $Sum.installed_zip.sha256
+    if (-not $zipNow) { $zipNow = (Get-FileSha $InstallTarget) + ' (unchanged by this run)' }
+    Write-Host ("QA zip     : {0}" -f $InstallTarget)
+    Write-Host ("  sha256   : {0}" -f $zipNow)
+    Write-Host ("  replaced : {0}" -f $(if ($Sum.installed_zip.replaced_sha256) { $Sum.installed_zip.replaced_sha256 } else { '(none)' }))
+    $left = @($Sum.leftovers)
+    Write-Host ("leftovers  : {0}" -f $(if ($left.Count -eq 0) { 'none' } else { $left -join '; ' }))
+    Write-Host ("DIGEST.md  : {0}" -f $(if (Test-Path -LiteralPath $digest) { $digest } else { '(not written)' }))
+    Write-Host ("exit code  : {0} ({1})" -f $ExitCode, $ExitMeaning[$ExitCode])
+    Write-Host '========================'
+}
+
+Write-Host ("run_qa.ps1 {0}  ref={1}  only=[{2}] skip=[{3}] dry-run={4}" -f $Stamp, $Ref, ($Only -join ','), ($Skip -join ','), [bool]$DryRun)
 
 # --- preflight: exit at once, change nothing
 if (Test-BeamNgRunning) {
@@ -996,79 +979,35 @@ if (Test-BeamNgRunning) {
     if (-not $DryRun) { exit 2 }
     Write-Host 'DRYRUN: would exit 2 here; carrying on to print the plan'
 }
-$now = Get-Date
-$from = [TimeSpan]::Parse([string]$Cfg.refuse_from)
-$to = [TimeSpan]::Parse([string]$Cfg.refuse_to)
-if (-not $AllowDaytime -and $now.TimeOfDay -ge $from -and $now.TimeOfDay -lt $to) {
-    Write-Host ("preflight: it is {0}; no game runs between {1} and {2} (exit 3)" -f $now.ToString('HH:mm'), $Cfg.refuse_from, $Cfg.refuse_to)
-    if (-not $DryRun) { exit 3 }
-    Write-Host 'DRYRUN: would exit 3 here; carrying on to print the plan'
-}
-if (-not $AllowDaytime) {
-    if ($now.TimeOfDay -lt $from) {
-        $DeadlineDt = $now.Date + [TimeSpan]::Parse([string]$Cfg.deadline)
-        $HardStopDt = $now.Date + [TimeSpan]::Parse([string]$Cfg.hard_stop)
-    }
-    else {
-        $DeadlineDt = Get-NextAt $now ([string]$Cfg.deadline)
-        $HardStopDt = Get-NextAt $now ([string]$Cfg.hard_stop)
-    }
-    $Sum.deadline = $DeadlineDt.ToString('s')
-    $Sum.hard_stop = $HardStopDt.ToString('s')
-}
 if ($DryRun) {
     Write-Host 'DRYRUN: nothing will be created or launched'
 }
 elseif (-not (Enter-Lock)) {
-    Write-Host "preflight: another nightly run holds $LockPath (exit 4)"
+    Write-Host "preflight: another QA run holds $LockPath (exit 4)"
     exit 4
 }
 
 try {
-    if ($DryRun) { $RunDir = Join-Path $RunsRoot $Stamp }
+    $RunDir = Join-Path $RunsRoot $Stamp
     if (-not $DryRun) {
-        if ($ResumeRunDir) { $RunDir = $ResumeRunDir } else { $RunDir = Join-Path $RunsRoot $Stamp }
         $LogDir = Join-Path $RunDir 'logs'
         New-Item -ItemType Directory -Force -Path $RunDir, $LogDir | Out-Null
         $Sum.run_dir = $RunDir
-        try { Start-Transcript -LiteralPath (Join-Path $RunDir 'nightly.log') -Append | Out-Null; $St.transcript = $true } catch { }
+        try { Start-Transcript -LiteralPath (Join-Path $RunDir 'qa_run.log') -Append | Out-Null; $St.transcript = $true } catch { }
     }
-    Write-Log ("run folder: {0}" -f $(if ($RunDir) { $RunDir } else { '(dry run)' }))
-    Write-Log ("deadline for starting stages: {0}; hard stop for running stages: {1}" -f $(if ($AllowDaytime) { 'none (-AllowDaytime)' } else { $DeadlineDt.ToString('s') }), $(if ($AllowDaytime) { 'none' } else { $HardStopDt.ToString('s') }))
+    Write-Log ("run folder: {0}" -f $RunDir)
+    Write-Log ("overall timeout {0} s: no stage starts after {1}" -f [int]$Cfg.overall_timeout_s, $OverallEnd.ToString('s'))
 
     $St.lmWasUp = Test-LmServer
     $Sum.lm_studio_server_running_before = $St.lmWasUp
     if (Test-Path -LiteralPath $GpuLock) { $Sum.gpu_lock_at_start = ([string](Get-Content -LiteralPath $GpuLock -Raw -ErrorAction SilentlyContinue)).Trim() }
-    Write-Log ("LM Studio server running before the night: {0}" -f $St.lmWasUp)
+    Write-Log ("LM Studio server running before the run: {0}" -f $St.lmWasUp)
     $Sum.installed_zip.replaced_sha256 = Get-FileSha $InstallTarget
-    Write-Log ("installed zip before the night: {0}" -f $(if ($Sum.installed_zip.replaced_sha256) { $Sum.installed_zip.replaced_sha256 } else { '(none)' }))
+    Write-Log ("installed zip before the run: {0}" -f $(if ($Sum.installed_zip.replaced_sha256) { $Sum.installed_zip.replaced_sha256 } else { '(none)' }))
 
     $prep = Invoke-Prepare
     if ($prep -eq 'failed') {
         $ExitCode = 1
-    }
-    elseif ($prep -eq 'reexec') {
-        if ($St.transcript) { Stop-Transcript | Out-Null; $St.transcript = $false }
-        Exit-Lock
-        $child = Join-Path $Src 'qa\nightly.ps1'
-        $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $child, '-NoUpdate', '-Ref', $Ref, '-ResumeRunDir', $RunDir, '-ConfigPath', (Join-Path $Src 'config\nightly.json'))
-        if ($AllowDaytime) { $a += '-AllowDaytime' }
-        if ($Only.Count -gt 0) { $a += @('-Only', ($Only -join ',')) }
-        if ($Skip.Count -gt 0) { $a += @('-Skip', ($Skip -join ',')) }
-        if ($Zip) { $a += @('-Zip', $Zip) }
-        if ($IssuesDir) { $a += @('-IssuesDir', $IssuesDir) }
-        $psExe = (Get-Command powershell.exe -CommandType Application | Select-Object -First 1).Source
-        $argStr = ($a | ForEach-Object { Quote-Arg $_ }) -join ' '
-        Write-Host "re-running: $psExe $argStr"
-        if ($DryRun) { $ExitCode = 0 }
-        else {
-            $p = Start-Process -FilePath $psExe -ArgumentList $argStr -NoNewWindow -PassThru
-            $null = $p.Handle
-            $p.WaitForExit()
-            $ExitCode = [int]$p.ExitCode
-        }
-        $ReexecDone = $true
-        exit $ExitCode
     }
     else {
         Invoke-BuildStage
@@ -1088,47 +1027,45 @@ catch {
     $ExitCode = 1
 }
 finally {
-    if (-not $ReexecDone) {
-        try { Invoke-Cleanup } catch { Write-Log ("cleanup error: " + $_.Exception.Message); $St.toolError = $true }
-        if (-not $DryRun) {
-            try {
+    try { Invoke-Cleanup } catch { Write-Log ("cleanup error: " + $_.Exception.Message); $St.toolError = $true }
+    if (-not $DryRun) {
+        try {
+            $left = @(Get-Leftovers)
+            $Sum.leftovers = $left
+            if ($left.Count -gt 0) {
+                Write-Log ("LEFTOVERS ({0}):" -f $left.Count)
+                foreach ($l in $left) { Write-Log ("  - " + $l) }
+                # one more attempt for the cheap ones
+                Invoke-Cleanup
                 $left = @(Get-Leftovers)
                 $Sum.leftovers = $left
-                if ($left.Count -gt 0) {
-                    Write-Log ("LEFTOVERS ({0}):" -f $left.Count)
-                    foreach ($l in $left) { Write-Log ("  - " + $l) }
-                    # one more attempt for the cheap ones
-                    Invoke-Cleanup
-                    $left = @(Get-Leftovers)
-                    $Sum.leftovers = $left
-                }
-                if ($left.Count -eq 0) { Write-Log 'leftovers check: nothing left running (no BeamNG, no gpu.lock, no game state, no model loaded, no child of ours)' }
-                else { Write-Log ("leftovers check: STILL LEFT: " + ($left -join '; ')) }
             }
-            catch { Write-Log ("leftovers check failed: " + $_.Exception.Message); $St.toolError = $true; $Sum.leftovers = @('leftovers check failed') }
-            if (@($Sum.leftovers).Count -gt 0) { $ExitCode = 5 }
-            elseif ($St.toolError -and $ExitCode -eq 0) { $ExitCode = 1 }
-            try { $Sum.pruned_build_zips = @(Remove-OldBuildZips) } catch { Write-Log ("prune failed: " + $_.Exception.Message) }
+            if ($left.Count -eq 0) { Write-Log 'leftovers check: nothing left running (no BeamNG, no gpu.lock, no game state, no model loaded, no child of ours)' }
+            else { Write-Log ("leftovers check: STILL LEFT: " + ($left -join '; ')) }
         }
-        elseif ($St.toolError) { $ExitCode = 1 }
-        if ($ExitCode -eq 0 -and $St.toolError) { $ExitCode = 1 }
-        $Sum.exit_code = $ExitCode
-        $Sum.exit_meaning = $ExitMeaning[$ExitCode]
-        Exit-Lock
-        if (-not $DryRun -and $RunDir) {
-            Save-Summary
-            Write-Log ("exit code {0}: {1}" -f $ExitCode, $ExitMeaning[$ExitCode])
-            if ($St.transcript) { try { Stop-Transcript | Out-Null } catch { } }
-            try {
-                New-Item -ItemType Directory -Force -Path $LatestDir | Out-Null
-                Copy-Item -LiteralPath (Join-Path $RunDir 'nightly.log') -Destination (Join-Path $LatestDir 'nightly.log') -Force
-                Copy-Item -LiteralPath (Join-Path $RunDir 'summary.json') -Destination (Join-Path $LatestDir 'summary.json') -Force
-                $dg = Join-Path $RunDir 'digest\DIGEST.md'
-                if (Test-Path -LiteralPath $dg) { Copy-Item -LiteralPath $dg -Destination (Join-Path $LatestDir 'DIGEST.md') -Force }
-            }
-            catch { Write-Host ("copy to latest failed: " + $_.Exception.Message) }
-        }
-        else { Write-Log ("DRYRUN done; would exit {0}" -f $ExitCode) }
+        catch { Write-Log ("leftovers check failed: " + $_.Exception.Message); $St.toolError = $true; $Sum.leftovers = @('leftovers check failed') }
+        if (@($Sum.leftovers).Count -gt 0) { $ExitCode = 5 }
+        elseif ($St.toolError -and $ExitCode -eq 0) { $ExitCode = 1 }
+        try { $Sum.pruned_build_zips = @(Remove-OldBuildZips) } catch { Write-Log ("prune failed: " + $_.Exception.Message) }
     }
+    elseif ($St.toolError) { $ExitCode = 1 }
+    $Sum.exit_code = $ExitCode
+    $Sum.exit_meaning = $ExitMeaning[$ExitCode]
+    Exit-Lock
+    if (-not $DryRun -and $RunDir) {
+        Save-Summary
+        Write-Log ("exit code {0}: {1}" -f $ExitCode, $ExitMeaning[$ExitCode])
+        Write-ResultBlock
+        if ($St.transcript) { try { Stop-Transcript | Out-Null } catch { } }
+        try {
+            New-Item -ItemType Directory -Force -Path $LatestDir | Out-Null
+            Copy-Item -LiteralPath (Join-Path $RunDir 'qa_run.log') -Destination (Join-Path $LatestDir 'qa_run.log') -Force
+            Copy-Item -LiteralPath (Join-Path $RunDir 'summary.json') -Destination (Join-Path $LatestDir 'summary.json') -Force
+            $dg = Join-Path $RunDir 'digest\DIGEST.md'
+            if (Test-Path -LiteralPath $dg) { Copy-Item -LiteralPath $dg -Destination (Join-Path $LatestDir 'DIGEST.md') -Force }
+        }
+        catch { Write-Host ("copy to latest failed: " + $_.Exception.Message) }
+    }
+    else { Write-Log ("DRYRUN done; would exit {0}" -f $ExitCode) }
 }
 exit $ExitCode
