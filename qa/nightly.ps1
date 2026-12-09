@@ -341,6 +341,15 @@ function Get-FileSha([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
 }
 
+# hash of a text file with CR removed, so LF and CRLF checkouts of the same script compare equal
+function Get-TextSha([string]$Path) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $clean = New-Object System.Collections.Generic.List[byte]
+    foreach ($b in $bytes) { if ($b -ne 13) { $clean.Add($b) } }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    return ([System.BitConverter]::ToString($sha.ComputeHash($clean.ToArray()))).Replace('-', '').ToLower()
+}
+
 # ------------------------------------------------------------------ preflight
 function Test-BeamNgRunning {
     return @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'BeamNG*' }).Count -gt 0
@@ -470,7 +479,7 @@ function Invoke-Prepare {
             $mine = [System.IO.Path]::GetFullPath($ScriptPath)
             $theirs = Join-Path $Src 'qa\nightly.ps1'
             if ($mine -ine [System.IO.Path]::GetFullPath($theirs) -and (Test-Path -LiteralPath $theirs)) {
-                if ((Get-FileSha $mine) -ne (Get-FileSha $theirs)) {
+                if ((Get-TextSha $mine) -ne (Get-TextSha $theirs)) {
                     Write-Log "the checkout has a different qa\nightly.ps1: re-running that copy once"
                     Close-Rec $rec 'ok' 're-running the checked-out nightly.ps1' $null
                     return 'reexec'
