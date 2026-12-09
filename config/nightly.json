@@ -1,0 +1,41 @@
+{
+  "_note": "Settings for qa/nightly.ps1 (T-309). See docs/nightly.md. Times are local, 24 hour.",
+  "area": "t413_slice",
+  "dem": "gpxz",
+  "level": "belfast_slice",
+  "ref_default": "dev",
+  "main_repo": "H:\\Claude\\BeamNGBelfast",
+  "nightly_root": "H:\\BelfastData\\nightly",
+  "reports_latest": "H:\\BelfastData\\reports\\latest",
+  "qa_mods_dir": "H:\\BeamNG-QA\\profile\\current\\mods",
+  "issues_dir": "H:\\Claude\\BeamNGBelfast\\issues",
+  "refuse_from": "09:00",
+  "refuse_to": "18:00",
+  "deadline": "08:30",
+  "hard_stop": "08:55",
+  "stop_on_g0_fail": false,
+  "keep_build_days": 14,
+  "timeouts_s": {
+    "prepare": 1800,
+    "build": 2700,
+    "G0": 1200,
+    "install": 300,
+    "game_start": 240,
+    "game_load": 360,
+    "game_probes": 900,
+    "game_log": 60,
+    "game_stop": 120,
+    "G3": 4200,
+    "sweep": 1800,
+    "G4": 5400,
+    "digest": 300,
+    "cleanup": 120
+  },
+  "log_error_ignore": [
+    "Could not initialize online service provider",
+    "No online platform for achievements",
+    "swap chain",
+    "licensePlate-default",
+    "track_builder_pieces/items\\.level\\.json"
+  ]
+}
