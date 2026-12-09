@@ -1,6 +1,6 @@
 # Digest and issue cards (T-307)
 
-`qa/digest.py` turns QA run results into `issues/Q-NNN.md` cards (committed, text only) and `reports/DIGEST.md` (under 60 lines, runtime output, ignored by git). No game, no model. Triage (Haiku, 06:30) reads only the digest; nightly QA (T-309) runs this last.
+`qa/digest.py` turns QA run results into `issues/Q-NNN.md` cards (committed, text only) and `reports/DIGEST.md` (under 60 lines, runtime output, ignored by git). No game, no model. Triage (Haiku, after a QA run) reads only the digest; the QA run (`qa/run_qa.ps1`, T-309) runs this last and writes cards into its run folder, seeded with the committed ones.
 
 ```powershell
 $env:UV_CACHE_DIR='H:\BelfastData\cache\uv'; $env:UV_PYTHON_INSTALL_DIR='H:\BelfastData\uv-python'
@@ -43,10 +43,10 @@ Front matter (`id`, `status`, `kind`, `severity`, `x`, `y`, `first_seen`, `last_
 
 ## Digest layout
 
-Runs read (one line per source, G3 result), cards this run (new, updated, unchanged, reopened), open issues worst first as a table (cut to fit 59 lines, with a count of the rest), and the not-seen list. Missing sources are named, so a nightly run with no lint output shows it.
+Runs read (one line per source, G3 result), cards this run (new, updated, unchanged, reopened), open issues worst first as a table (cut to fit 59 lines, with a count of the rest), and the not-seen list. Missing sources are named, so a QA run with no lint output shows it.
 
 ## Limits
 
-- Card ids are allocated from the folder in front of it; two branches creating cards at once would collide. Nightly QA runs on `dev` only.
+- Card ids are allocated from the folder in front of it; two branches creating cards at once would collide. The QA run writes into its own run folder, and triage commits cards on `dev` only.
 - The 20 m radius is a guess; nearby but different defects of one kind merge.
 - Real data used so far: the 2026-11-11 drive suite, MapNG probes and MapNG drive baseline (`docs/spikes/baseline.md`, `docs/drive_suite.md`). No lint or image-judge output exists yet.

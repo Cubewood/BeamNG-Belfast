@@ -63,13 +63,13 @@ The retag itself (Model and Effort cells, status back to `todo`) is **not automa
 | `/next-task <day\|night>` | Next ready task, one per run, start to merge | Haiku 5.5 (pinned) | T-009 (done) |
 | `/status` | At most 15 lines: counts per milestone, doing, blocked, next ready, needs you | session model (not pinned, so the Opus weekly review is not downgraded) | T-009 |
 | `/triage` | Reads only the digest, closes fixed cards, adds Inbox rows, writes `reports/today.md` | Haiku 5.5 + `steward` | needs the digest (T-307, T-309) |
-| `/qa` | Starts `qa/nightly.ps1` once, after the BeamNG-running check | Haiku 5.5 | T-309 |
+| `/qa` | Starts `qa/run_qa.ps1` once, after the BeamNG-running check | Haiku 5.5 | T-309 |
 | `/truth` | Reports it is not available | Haiku 5.5 | T-503, T-506 |
 | `/vr-review` | `feedback/*.md` notes (and later flag records) into `issues/V-*.md` cards and Inbox rows | Haiku 5.5 + `steward` | notes work now; flag records need T-308 |
 
 Choices that were not given and that T-307/T-308 may change:
 
-- Digest path: `/triage` checks `H:\BelfastData\reports\latest\DIGEST.md` first, then `reports/DIGEST.md`. The first is chosen because nightly output (frames, metrics) lives under `H:\BelfastData`, outside the public repo. The second is the repo's runtime-output folder (git-ignored). `reports/today.md` stays in the repo because GUIDE.md says so. T-307 should pick one and the other check can go.
+- Digest path: `/triage` checks `H:\BelfastData\reports\latest\DIGEST.md` first, then `reports/DIGEST.md`. The first is chosen because QA run output (frames, metrics) lives under `H:\BelfastData`, outside the public repo. The second is the repo's runtime-output folder (git-ignored). `reports/today.md` stays in the repo because GUIDE.md says so. T-307 should pick one and the other check can go.
 - Inbox IDs are `I-001`, `I-002`, ... (highest existing plus one). Issue cards from VR notes are `issues/V-<yyyymmdd>-<nn>.md`; QA cards stay `Q-*` (T-307).
 - A VR note counts as handled when its path appears in a `Source:` line under `issues/`. The note itself is never edited.
 - Adding an Inbox row is a careful hand edit described in `steward.md` (8 columns, insert as last Inbox row, then check with `next_task.py`). An `add_task` tool in `tools/` would be safer.
