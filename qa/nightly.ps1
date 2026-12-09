@@ -815,7 +815,7 @@ function Invoke-SweepStage {
 function Invoke-G4Stage {
     $block = ''
     $dir = $St.sweepDir
-    if (-not $dir -and -not (Test-Selected 'sweep')) {
+    if (-not $dir -and (Test-Selected 'G4') -and -not (Test-Selected 'sweep')) {
         $latest = $null
         $sroot = Join-Path $QaRoot 'sweep'
         if (Test-Path -LiteralPath $sroot) {
