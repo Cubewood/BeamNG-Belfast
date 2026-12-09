@@ -24,7 +24,7 @@
 
 **18 November, night (T-406 second pass, opus xhigh).** T-406 is `done` and on `dev`. MapNG patches 0015 (the AI path of a narrow two-way kerbed street sits 0.5 m inside each kerb; only the `_ai` roads change, terrain and paint identical), 0016 (a T junction whose public side road goes straight on keeps its vertex) and 0017 (a P-shaped loop is split at its own node) are in `patches/mapng`, so dev's series is 0001 to 0017. The build `H:BelfastDatamapng	406ioutelfast_slice.zip` supersedes t404 in the QA profile: widths 145 of 158, drive gate passed twice (runs 2026-11-18_211606 and 2026-11-18_212543: 10 of 10, 0 scrapes, worst bump 6.1, no console errors); routes match its graph. Junction check: 4 short kerb corners (was 20) and one finding at Old Milltown Road (-771, 613) that is the check, not the map: its 3.0 m test for a line on the priority road misses a 12.2 m arm by about 5 cm. The kerb check (82) and step check (150) went up only because they now measure 0.5 m nearer the kerbs on the 348 streets that got an `_ai` road; treat t406i as their new baseline. The Haddo Woods bend still has about 0.37 m to the kerb (no contact in four runs). The main checkout is on `loop/T-406` (same code as dev) with patches 0001 to 0017 applied. **Needs you:** whether the junction check's 3.0 m tolerance should scale with the arm's half width. **Ready next:** T-309, T-409, T-410, T-310; low priority, the Milltown Road dip between the carriageways at (-42 to -53, 332 to 340) (bumps 5.5).
 
-**9 December 2026 (orchestrated: you asked for agents and for Qwen wherever it fits).** You changed decision 2: the PC is not left on overnight and you start every session, so the 09:00 to 18:00 rule is gone and nothing is scheduled. `tools/gamectl.py` no longer checks the time (exit code 3 retired), and neither do the drive suite, junction sweep, eval planting, AI rules, agent files or skills; every other guard stays (refuse if BeamNG runs, GPU lock, QA profile only). T-309 is `blocked` (stopped by you); its work is unmerged on `loop/T-309` (`qa/nightly.ps1`, one run reached G4 before it was stopped) and `loop/T-309-sched` (`qa/nightly_task.ps1`, never registered). That run had swapped the QA profile's zip; t406i is back in it (sha256 `695519a7...`). **Needs you:** T-310, T-411 (Done-when "three consecutive nightly passes") and T-706 wait on T-309. They need a new trigger, for example the same QA run started by hand in a session. **Ready next:** T-409, T-410; low priority, the Milltown Road dip.
+**9 December 2026 (orchestrated: you asked for agents and for Qwen wherever it fits).** You changed decision 2: the PC is not left on overnight and you start every session, so the 09:00 to 18:00 rule is gone and nothing is scheduled. `tools/gamectl.py` no longer checks the time (exit code 3 retired), and neither do the drive suite, junction sweep, eval planting, AI rules, agent files or skills; every other guard stays (refuse if BeamNG runs, GPU lock, QA profile only). T-309 became a QA run you start by hand: `qa\run_qa.ps1` (or `/qa`), about an hour, no LLM, Qwen judges G4; details in `docs/qa_run.md`. First run (`H:\BelfastData\qa_run\runs\2026-12-09_210550`, built from `dev` content): G0 fail on the known baseline (321 findings, 53 high), G1 and G2 pass, G3 10 of 10 routes, G4 0 findings (22 frames in the review queue); nothing left running. Its build (sha256 `daf586b7...`) is now in the QA profile; t406i (`695519a7...`) is kept in `H:\BelfastData\qa_run\previous\`. Issue cards now go into the run folder, never into a checkout: this run's 278 new cards (mostly the G0 lint baseline) are in its `issues\`, none committed. `loop/T-309-sched` is dropped. **Needs you:** whether the G0 lint baseline should become cards at all (278 cards for accepted residuals) or triage should file them as accepted. **Ready next:** T-310 (regression gate, now unblocked), T-409, T-410; low priority, the Milltown Road dip.
 
 **Needs you**
 
@@ -129,7 +129,7 @@ data/overrides/  our road fixes (committed)
 third_party/     MapNG at a pinned commit
 rules/           UK markings and signs
 pipeline/        data steps
-qa/              checks, drive tests, image judge, nightly run
+qa/              checks, drive tests, image judge, QA run
 tools/           game control, task queue, local model helper
 issues/          QA issue cards, text only
 reports/         daily digest
@@ -179,12 +179,12 @@ Most tasks here are tagged Sonnet rather than Opus because they are tightly scop
 | Job | When | Tier |
 |---|---|---|
 | Lint and static checks | Every build | `script` |
-| In-game surface probes and AI drive tests | Nightly | `script` |
-| Junction screenshot judging | Nightly | `local` |
-| Sorting game log messages | Nightly | `local` |
-| Street photo comparison | Nightly on changed junctions, weekly on all route junctions | `local` |
+| In-game surface probes and AI drive tests | Each QA run | `script` |
+| Junction screenshot judging | Each QA run | `local` |
+| Sorting game log messages | Each QA run | `local` |
+| Street photo comparison | Each QA run on changed junctions, all route junctions when you ask | `local` |
 | Exploratory play-test, if T-008 shows it fits in memory | Weekly | `local` |
-| Writing the digest and issue cards | Nightly | `script` |
+| Writing the digest and issue cards | Each QA run | `script` |
 | Reading the digest and updating the queue | Each morning | `haiku` |
 | Frames Qwen cannot decide (capped at 20 a night) | When they occur | `sonnet` |
 | Architecture and plan review | Weekly | `opus` |
@@ -284,8 +284,8 @@ Outcome: every night, a build is tested without you or Claude, and you get a sho
 | T-306 | done | Measure Qwen on the evaluation set. Write a trust table per defect type. Fault types under 90% precision go to Sonnet or are dropped | sonnet | medium | gpu | T-304, T-305 | `docs/spikes/vlm-eval.md` with thresholds |
 | T-307 | done | Digest and issue cards: `DIGEST.md` under 60 lines, plus `issues/Q-*.md` with location, metric and image path, de-duplicated between runs | sonnet | medium | any | T-302 | A rerun creates no duplicate cards |
 | T-308 | done | Flag-this-spot key: a dev-only extension that logs position, heading, speed and a screenshot when you press a bound key or wheel button in VR | sonnet | medium | game | T-006 | A test flag produces a complete record |
-| T-309 | blocked | `qa/nightly.ps1`: build, G0 to G4, digest, clean shutdown. Register it in Windows Task Scheduler for 01:00 (note: 9 Dec 2026: stopped by you. The PC is not left on overnight, so no scheduled nightly and no Task Scheduler entry. Unmerged: branch loop/T-309 (qa/nightly.ps1 on demand or scheduled, config/nightly.json, docs/nightly.md; its one run reached G4 before it was stopped) and loop/T-309-sched (qa/nightly_task.ps1, never registered). T-310, T-411 and T-706 wait on this row) | sonnet | high | game | T-301, T-304, T-307 | Three unattended nights with nothing left running |
-| T-310 | todo | Regression gate: compare each night with the last accepted metrics and block release candidates that get worse | sonnet | medium | any | T-309 | A planted regression is blocked |
+| T-309 | done | `qa/run_qa.ps1`, started by hand in a session (or `/qa`): build, G0 to G4, digest, clean shutdown. Rescoped 9 Dec 2026 from a 01:00 Task Scheduler nightly (note: 9 Dec 2026: first run started by hand, 2026-12-09_210550, exit 0; G0 fail on the known baseline (53 high), G1, G2, G3 (10 of 10), G4 pass; nothing left running) | sonnet | high | game | T-301, T-304, T-307 | A complete run started by hand leaves nothing running |
+| T-310 | todo | Regression gate: compare each QA run with the last accepted metrics and block release candidates that get worse | sonnet | medium | any | T-309 | A planted regression is blocked |
 | T-311 | done | Drive suite accuracy (from T-106, `docs/decisions/001-generator.md` gaps 3 and 4): slow to a learner's speed over mapped traffic calming (or exempt it from the bump limit), and judge lane side against the lane the car is in, not the way centreline, on roads with unequal lanes such as Hospital Road `lanes=4` | sonnet | medium | game | T-302 | A rerun logs no bump event at mapped traffic calming, and no wrong-side samples that the lane layout explains |
 
 ### M4: UK road correctness
@@ -306,7 +306,7 @@ Outcome: roads read like Belfast roads, and the Slice passes G0 to G4.
 | T-408 | done | Speed limits: mph throughout, with NI defaults where `maxspeed` is missing | sonnet | medium | any | T-202 | Every road edge has a limit |
 | T-409 | todo | UK road signs from the Department for Transport sign images (Crown copyright, reproducible if accurate and not misleading), placed from OSM rules | sonnet | high | any | T-403 | Signs face the driver and are readable at 20 m |
 | T-410 | todo | Bus lanes, cycle lanes, yellow boxes and kerbside lines from OSM tags (note: T-106: none are tagged in the Slice; lowest priority until a larger area is built) | sonnet | medium | any | T-403 | Static checks match the tagged lengths |
-| T-411 | todo | Fix the Slice until it passes G0 to G4 | sonnet | high | game | T-404, T-406, T-407, T-408, T-409, T-309, T-311, T-413 | Three consecutive nightly passes |
+| T-411 | todo | Fix the Slice until it passes G0 to G4 | sonnet | high | game | T-404, T-406, T-407, T-408, T-409, T-309, T-311, T-413 | Three consecutive QA run passes |
 
 ### M4b: Belfast character
 
