@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Left-hand traffic and AI rules in the game: roundabouts, one-ways, signals (T-407).
 
-    uv run --no-project --python 3.12 --with requests python qa/ai_rules.py run [--allow-daytime] [--out DIR]
+    uv run --no-project --python 3.12 --with requests python qa/ai_rules.py run [--out DIR]
                                                           [--only-controllers ID,ID] [--max-approaches N]
     uv run --no-project --python 3.12 --with requests python qa/ai_rules.py analyse DIR [--drive DIR2 ...]
 
-`run` starts the QA game through tools/gamectl.py (one game process, refuses when BeamNG already runs, refuses
-09:00-18:00 unless --allow-daytime, never the remote-MCP flag), loads belfast_slice and then:
+`run` starts the QA game through tools/gamectl.py (one game process, refuses when BeamNG already runs, never
+the remote-MCP flag), loads belfast_slice and then:
 
   0. reads the level's traffic signal system (core_trafficSignals) and the vehicle's road rules, and starts a
      game-side logger that records every change of every signal head for the whole run;
@@ -250,7 +250,7 @@ def run(a) -> int:
     rc = 0
     approaches: list[dict] = []
     try:
-        info = gamectl.cmd_start(allow_daytime=a.allow_daytime)
+        info = gamectl.cmd_start()
         started = True
         gamectl.cmd_load_level(a.level, timeout=900)
         state, client = gamectl.require_our_game()
@@ -443,7 +443,6 @@ def main(argv=None) -> int:
     r.add_argument("--max-approaches", type=int)
     r.add_argument("--timeout", type=float, default=2400.0)
     r.add_argument("--zip-note", dest="zip_note", default="", help="free text: which build is installed (goes into run.json)")
-    r.add_argument("--allow-daytime", action="store_true", help="allow a launch between 09:00 and 18:00 (only when the user says so)")
     an = sub.add_parser("analyse", help="judge a recorded run folder (no game)")
     an.add_argument("dir")
     an.add_argument("--drive", action="append", help="a drive-suite folder whose telemetry is also checked for wrong-way driving")

@@ -9,7 +9,6 @@ Rules (CLAUDE.md guard rails 1-4, task.md section 8):
     process exists (the user may be playing);
   * game runs only with the throwaway profile H:\\BeamNG-QA\\profile and `-enablemcp`;
     the flag that would open MCP to the network is never passed;
-  * no launch between 09:00 and 18:00 local time unless --allow-daytime;
   * the shared GPU lock H:\\BelfastData\\gpu.lock keeps the game and the local model apart
     (same file and line format as tools/vlm.py: "<kind> pid=<pid> t=<epoch>");
   * `stop` ends only the recorded PID, after checking it is still the same BeamNG process.
@@ -51,7 +50,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MCP_HOST = "127.0.0.1"
 MCP_PORT = 29292
 GAME_IMAGE = "beamng.drive.x64.exe"
-DAY_START, DAY_END = dt.time(9, 0), dt.time(18, 0)  # no launches in [09:00, 18:00)
 LOCK_POLL_S = 15
 LOCK_TIMEOUT_S = 20 * 60
 READY_TIMEOUT_S = 120
@@ -63,7 +61,7 @@ START_TIME_TOLERANCE_S = 2.0
 EXIT_OK = 0
 EXIT_ERROR = 1            # unexpected / generic failure
 EXIT_RUNNING = 2          # a BeamNG process already exists (not touched)
-EXIT_DAYTIME = 3          # 09:00-18:00 and no --allow-daytime
+# exit code 3 is no longer used (the 09:00-18:00 launch ban was removed on 9 Dec 2026); others keep their numbers
 EXIT_LOCK_TIMEOUT = 4     # GPU lock still held after --lock-timeout
 EXIT_LAUNCH_FAILED = 5    # game did not become ready (or died); it was stopped
 EXIT_BIND = 6             # MCP port bound to something other than 127.0.0.1; game stopped
@@ -231,13 +229,6 @@ def list_beamng_processes() -> list[tuple[str, int]]:
     except (OSError, subprocess.TimeoutExpired) as e:
         raise GamectlError(EXIT_ERROR, f"cannot list processes (refusing to start blind): {e}")
     return [(n, p) for n, p in parse_tasklist_csv(out) if "beamng" in n.lower()]
-
-
-# ---------------------------------------------------------------- time window
-
-def is_daytime(now: dt.datetime | None = None) -> bool:
-    t = (now or dt.datetime.now()).time()
-    return DAY_START <= t < DAY_END
 
 
 # ---------------------------------------------------------------- lock + state files
@@ -724,7 +715,7 @@ def _kill_ours(state: dict, wait: float = 10.0) -> bool:
     return gone
 
 
-def cmd_start(allow_daytime: bool = False, lock_timeout: float = LOCK_TIMEOUT_S,
+def cmd_start(lock_timeout: float = LOCK_TIMEOUT_S,
               ready_timeout: float = READY_TIMEOUT_S, profile: Path | None = None,
               lock_poll: float = LOCK_POLL_S) -> dict:
     profile = require_qa_profile(profile or PROFILE)
@@ -733,10 +724,6 @@ def cmd_start(allow_daytime: bool = False, lock_timeout: float = LOCK_TIMEOUT_S,
     if procs:
         raise GamectlError(EXIT_RUNNING, "BeamNG is already running, not touching it: " +
                            ", ".join(f"{n} pid={p}" for n, p in procs))
-    # 2. Time window.
-    if is_daytime() and not allow_daytime:
-        raise GamectlError(EXIT_DAYTIME, "refusing to launch between 09:00 and 18:00 local time "
-                                         "(day job runs on this PC); use --allow-daytime to override")
     if not EXE.is_file():
         raise GamectlError(EXIT_ERROR, f"game executable not found: {EXE}")
     # 3. A state file whose process is gone is leftover from a crash: drop it.
@@ -994,11 +981,11 @@ def end_state_clean(s: dict) -> bool:
     return not s["beamng_processes"] and s["port_closed"] and s["state_file_gone"] and s["game_lock_gone"]
 
 
-def refusal_check(allow_daytime: bool) -> dict:
+def refusal_check() -> dict:
     """With OUR game running, a second `start` (separate CLI process) must refuse with EXIT_RUNNING
     and leave the first game, its state file, lock and MCP untouched."""
     before_state, before_lock = read_state(), read_lock()
-    cmd = [sys.executable, str(Path(__file__).resolve()), "start"] + (["--allow-daytime"] if allow_daytime else [])
+    cmd = [sys.executable, str(Path(__file__).resolve()), "start"]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     after_state, after_lock = read_state(), read_lock()
     ours, _ = our_game(after_state)
@@ -1014,7 +1001,7 @@ def refusal_check(allow_daytime: bool) -> dict:
             and bool(ours) and mcp}
 
 
-def cmd_selftest(cycles: int = 3, level: str = "gridmap_v2", allow_daytime: bool = False,
+def cmd_selftest(cycles: int = 3, level: str = "gridmap_v2",
                  lock_timeout: float = LOCK_TIMEOUT_S, out_dir: Path | None = None,
                  keep_going: bool = False, refusal: bool = True) -> dict:
     out_dir = Path(out_dir or SELFTEST_DIR)
@@ -1025,13 +1012,13 @@ def cmd_selftest(cycles: int = 3, level: str = "gridmap_v2", allow_daytime: bool
         r: dict = {"cycle": n}
         log(f"--- cycle {n}/{cycles}")
         try:
-            s = cmd_start(allow_daytime=allow_daytime, lock_timeout=lock_timeout)
+            s = cmd_start(lock_timeout=lock_timeout)
             r.update(launch_to_ready_s=s["launch_to_ready_s"], bind=s["bind"], netstat=s["netstat"],
                      mcp_listen_log=s["mcp_listen_log"],
                      settings_ok=all(v["ok"] for v in s["settings"].values()),
                      settings_methods={k: v["method"] for k, v in s["settings"].items()})
             if refusal and n == 1:
-                r["refusal"] = refusal_check(allow_daytime)
+                r["refusal"] = refusal_check()
                 if not r["refusal"]["ok"]:
                     raise GamectlError(EXIT_SELFTEST, f"second start did not refuse cleanly: {r['refusal']}")
             lv = cmd_load_level(level)
@@ -1063,8 +1050,7 @@ def cmd_selftest(cycles: int = 3, level: str = "gridmap_v2", allow_daytime: bool
         if not r["ok"] and not keep_going:
             break
     report = {"time": stamp, "level": level, "cycles_requested": cycles, "results": results,
-              "ok": len(results) == cycles and all(r["ok"] for r in results),
-              "allow_daytime": allow_daytime}
+              "ok": len(results) == cycles and all(r["ok"] for r in results)}
     (out_dir / f"selftest-{stamp}.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
@@ -1075,7 +1061,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="launch the game with the QA profile and wait for MCP")
-    s.add_argument("--allow-daytime", action="store_true", help="allow a launch between 09:00 and 18:00")
     s.add_argument("--lock-timeout", type=float, default=LOCK_TIMEOUT_S, help="seconds to wait for the GPU lock")
     s.add_argument("--ready-timeout", type=float, default=READY_TIMEOUT_S)
     sub.add_parser("status", help="is our game up, MCP, level, lock")
@@ -1099,7 +1084,6 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("selftest", help="start -> load-level -> screenshot -> stop, N times")
     s.add_argument("--cycles", type=int, default=3)
     s.add_argument("--level", default="gridmap_v2")
-    s.add_argument("--allow-daytime", action="store_true")
     s.add_argument("--lock-timeout", type=float, default=LOCK_TIMEOUT_S)
     s.add_argument("--keep-going", action="store_true")
     s.add_argument("--no-refusal-check", action="store_true", help="skip the second-start refusal proof in cycle 1")
@@ -1110,7 +1094,7 @@ def main(argv=None) -> int:
     a = build_parser().parse_args(argv)
     try:
         if a.cmd == "start":
-            res = cmd_start(a.allow_daytime, a.lock_timeout, a.ready_timeout)
+            res = cmd_start(a.lock_timeout, a.ready_timeout)
         elif a.cmd == "status":
             res = cmd_status()
             print(json.dumps(res, indent=2))
@@ -1132,7 +1116,7 @@ def main(argv=None) -> int:
             print(json.dumps(res, indent=2))
             return EXIT_LOG_ERRORS if (a.strict and res["errors"]) else EXIT_OK
         elif a.cmd == "selftest":
-            res = cmd_selftest(a.cycles, a.level, a.allow_daytime, a.lock_timeout, keep_going=a.keep_going,
+            res = cmd_selftest(a.cycles, a.level, a.lock_timeout, keep_going=a.keep_going,
                                refusal=not a.no_refusal_check)
             print(json.dumps(res, indent=2))
             return EXIT_OK if res["ok"] else EXIT_SELFTEST

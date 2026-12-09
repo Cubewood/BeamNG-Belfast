@@ -19,11 +19,10 @@ Run `uv run --no-project --python 3.12 python tools/next_task.py <mode>` from th
 - Any other non-zero exit code: reply with the error line and stop.
 - Exit code 0: stdout is one JSON object (id, status, task, model, effort, where, needs, done_when). Call it ROW.
 
-## 2. Night guards (mode `night` only; `day` rows are always Where=any)
+## 2. Night guard (mode `night` only; `day` rows are always Where=any)
 
-Run this in PowerShell: `$b=[bool](Get-Process -Name 'BeamNG*' -ErrorAction SilentlyContinue); $h=(Get-Date).Hour; "BEAMNG_RUNNING=$b HOUR=$h"`
+Run this in PowerShell: `$b=[bool](Get-Process -Name 'BeamNG*' -ErrorAction SilentlyContinue); "BEAMNG_RUNNING=$b"`
 - `BEAMNG_RUNNING=True`: reply `BeamNG is running; no night run.` and stop. Change nothing.
-- ROW.where is `game` and HOUR is 9 to 17: reply `Game tasks do not run 09:00-18:00.` and stop. Change nothing.
 
 ## 3. Pick the agent
 

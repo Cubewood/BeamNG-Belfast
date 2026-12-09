@@ -11,14 +11,14 @@ uv run python tools/gamectl.py <command>
 
 | Command | What it does |
 |---|---|
-| `start [--allow-daytime] [--lock-timeout S] [--ready-timeout S]` | Refuse if any BeamNG process exists or it is 09:00-18:00. Wait for the GPU lock, take it, seed QA settings, launch with `-userpath H:\BeamNG-QA\profile -enablemcp` (cwd = install folder, no `-windowed`, `-fullscreen`, `-headless`; never the remote-MCP flag). Wait for `initialize` + `get_status` (default 120 s). Check the port bind. Verify the QA settings through MCP. |
+| `start [--lock-timeout S] [--ready-timeout S]` | Refuse if any BeamNG process exists. Wait for the GPU lock, take it, seed QA settings, launch with `-userpath H:\BeamNG-QA\profile -enablemcp` (cwd = install folder, no `-windowed`, `-fullscreen`, `-headless`; never the remote-MCP flag). Wait for `initialize` + `get_status` (default 120 s). Check the port bind. Verify the QA settings through MCP. |
 | `status` | JSON: our game running, PID, MCP reachable, level, vehicle ready, lock line and whether it is ours, other BeamNG processes. Exit 0 if our game runs, else 9. |
 | `load-level NAME [--timeout S] [--settle S] [--keep-ui]` | `list_levels` check, `load_level {name}`, then wait until `get_status` reports that level and a vehicle and `core_gamestate.loading()` is false (default 300 s). Waits `--settle` (3 s), then hides the UI (`toggle_ui show=false`, plus 1.5 s) so screenshots show the 3D scene only. |
 | `screenshot OUT.jpg [--scale 1.0] [--min-mean 5]` | Triggers `screenshot_image`, polls until the image arrives (first call only answers "capturing"), saves it, prints size, mean/stddev brightness. Exit 7 if black or flat. Output must be outside the repo, or inside it and git-ignored. Scale 1.0 gives 1280x720. |
 | `stop` | `run_lua shutdown(0)`, wait up to 30 s, else terminate only the recorded PID after re-checking it is still a BeamNG process with the recorded start time. Waits for the port and the CEF helper processes to go. Removes the state file and the lock (only a `game` lock naming our PID). |
 | `clear-lock [--also-vlm]` | Removes a stale lock (owner PID dead) and a stale state file. Refuses if the owner is alive, the content is not understood, or the lock is `vlm`'s (its model may still be loaded: use `vlm.py unload`, or `--also-vlm` if you know it is unloaded). |
 | `log-errors [--strict] [--ignore REGEX]... [--no-warnings]` | `E` and `W` lines of `H:\BeamNG-QA\profile\current\beamng.log` (the last run) as JSON. `--strict` exits 8 if any error is left. Module: `gamectl.log_errors()`. |
-| `selftest [--cycles 3] [--level gridmap_v2] [--keep-going] [--allow-daytime]` | start, (cycle 1: second-start refusal proof), load-level, screenshot with brightness check, stop; then checks the end state. Report in `H:\BelfastData\selftest\selftest-<stamp>.json`, images next to it. |
+| `selftest [--cycles 3] [--level gridmap_v2] [--keep-going]` | start, (cycle 1: second-start refusal proof), load-level, screenshot with brightness check, stop; then checks the end state. Report in `H:\BelfastData\selftest\selftest-<stamp>.json`, images next to it. |
 
 ## Exit codes
 
@@ -27,7 +27,7 @@ uv run python tools/gamectl.py <command>
 | 0 | ok |
 | 1 | other error (also: profile outside `H:\BeamNG-QA`, output path would be committed) |
 | 2 | a BeamNG process already exists (any, whoever started it); nothing was touched |
-| 3 | daytime (09:00-18:00) without `--allow-daytime` |
+| 3 | no longer used (the 09:00-18:00 launch ban was removed on 9 Dec 2026) |
 | 4 | GPU lock still held after `--lock-timeout` (default 20 min) |
 | 5 | game did not become ready, or died on start; port already taken. Our game is stopped. |
 | 6 | MCP port not bound to 127.0.0.1 by the game. Game stopped. |
@@ -84,7 +84,7 @@ Whole cycle about 25 s. First-ever `gridmap_v2` load in a fresh process (cold): 
 - `screenshot_image` captures the UI as well as the 3D view (the spike thought otherwise): after a level loads, the main-menu route is on top. `load-level` hides it; a screenshot taken straight after hiding still shows it (hence the 1.5 s wait).
 - Re-loading the level that is already loaded can be reported ready too early (the old level matches the name). Use a fresh `start` or load a different level first.
 - `load-level` default vehicle is the stock pickup, not the Covet.
-- The 09:00-18:00 check happens at `start` only. A running game is not stopped at 09:00.
+- There is no time-of-day check: the game may start at any hour (the 09:00-18:00 ban was removed on 9 Dec 2026). The guard that stays is the running-process refusal.
 - `log-errors` has no built-in baseline. A clean `gridmap_v2` run logs 2 errors (`Could not initialize online service provider: Steam`, `Unable to deserialize ... track_builder_pieces/items.level.json`) and 2 warnings (swap chain extent, no online platform for achievements). Pass `--ignore` patterns for known ones.
 - `-enablemcp` stays recorded in the QA profile. No auth on MCP while the game runs; keep runs short.
 - While the local model holds the GPU lock, `start` waits (up to 20 min). Lock waiting is covered by unit tests only, not observed live.

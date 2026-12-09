@@ -13,7 +13,7 @@ uv run --no-project --python 3.12 python qa/routes/build_routes.py new | rebuild
 uv run --no-project --python 3.12 --with pytest --with requests python -m pytest tests/qa -q
 ```
 
-`run` needs no prompts: it starts the game with `tools/gamectl.py` (refuses if any BeamNG process exists or the time is 09:00-18:00; no override flag is offered), loads `belfast_slice`, dumps the live navgraph, drives every route, and always stops the game (also on error, `--timeout` default 3600 s, and a watchdog 120 s later). Exit code: 0 even when routes fail; `--gate` gives 20 if G3 fails; gamectl codes (2 running, 3 daytime, ...), 1 other tool error, 21 timeout. Output: `H:\BelfastData\qa\drive\<date_time>\` with `metrics.json`, `telemetry_<route>.csv`, `routes.json` (copy used). Only `127.0.0.1` (the game's MCP) is contacted; the remote-MCP flag is never used.
+`run` needs no prompts: it starts the game with `tools/gamectl.py` (refuses if any BeamNG process exists), loads `belfast_slice`, dumps the live navgraph, drives every route, and always stops the game (also on error, `--timeout` default 3600 s, and a watchdog 120 s later). Exit code: 0 even when routes fail; `--gate` gives 20 if G3 fails; gamectl codes (2 running, ...), 1 other tool error, 21 timeout. Output: `H:\BelfastData\qa\drive\<date_time>\` with `metrics.json`, `telemetry_<route>.csv`, `routes.json` (copy used). Only `127.0.0.1` (the game's MCP) is contacted; the remote-MCP flag is never used.
 
 ## Drive mode (decision)
 

@@ -59,11 +59,3 @@ def test_real_routes_every_junction_has_both_distances():
     assert len(shots) == 2 * n
     assert len({s["id"] for s in shots}) == len(shots)
     assert all(s["clamped"] == (s["at_m"] < s["distance_m"]) for s in shots)
-
-
-def test_blocked_hours():
-    import datetime as dt
-    assert js.in_blocked_hours(dt.datetime(2026, 11, 13, 9, 0))
-    assert js.in_blocked_hours(dt.datetime(2026, 11, 13, 17, 59))
-    assert not js.in_blocked_hours(dt.datetime(2026, 11, 13, 18, 0))
-    assert not js.in_blocked_hours(dt.datetime(2026, 11, 13, 8, 59))

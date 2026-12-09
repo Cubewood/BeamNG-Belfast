@@ -1,6 +1,5 @@
 """Game-free tests for tools/gamectl.py and tools/beamng_mcp.py."""
 import base64
-import datetime as dt
 import io
 import json
 import os
@@ -15,15 +14,6 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import beamng_mcp  # noqa: E402
 import gamectl  # noqa: E402
-
-
-# ---------------------------------------------------------------- daytime window
-
-@pytest.mark.parametrize("hh,mm,expected", [
-    (8, 59, False), (9, 0, True), (12, 30, True), (17, 59, True), (18, 0, False), (23, 0, False), (0, 5, False),
-])
-def test_daytime_window(hh, mm, expected):
-    assert gamectl.is_daytime(dt.datetime(2026, 11, 10, hh, mm)) is expected
 
 
 # ---------------------------------------------------------------- lock handling
@@ -184,28 +174,15 @@ def test_start_refuses_when_any_beamng_runs(tmp_path, monkeypatch):
     monkeypatch.setattr(gamectl, "LOCK_PATH", tmp_path / "gpu.lock")
     monkeypatch.setattr(gamectl, "STATE_PATH", tmp_path / "state.json")
     with pytest.raises(gamectl.GamectlError) as e:
-        gamectl.cmd_start(allow_daytime=True)
+        gamectl.cmd_start()
     assert e.value.code == gamectl.EXIT_RUNNING and "4242" in e.value.message
     popen.assert_not_called()
     assert not (tmp_path / "gpu.lock").exists() and not (tmp_path / "state.json").exists()
 
 
-def test_start_refuses_in_daytime(tmp_path, monkeypatch):
-    monkeypatch.setattr(gamectl, "list_beamng_processes", lambda: [])
-    monkeypatch.setattr(gamectl, "is_daytime", lambda now=None: True)
-    popen = mock.Mock()
-    monkeypatch.setattr(gamectl.subprocess, "Popen", popen)
-    monkeypatch.setattr(gamectl, "LOCK_PATH", tmp_path / "gpu.lock")
-    with pytest.raises(gamectl.GamectlError) as e:
-        gamectl.cmd_start(allow_daytime=False)
-    assert e.value.code == gamectl.EXIT_DAYTIME
-    popen.assert_not_called()
-    assert not (tmp_path / "gpu.lock").exists()
-
-
 def test_start_exit_code_through_cli(monkeypatch, capsys):
     monkeypatch.setattr(gamectl, "list_beamng_processes", lambda: [("BeamNG.drive.exe", 1)])
-    assert gamectl.main(["start", "--allow-daytime"]) == gamectl.EXIT_RUNNING
+    assert gamectl.main(["start"]) == gamectl.EXIT_RUNNING
     assert "already running" in capsys.readouterr().err
 
 
@@ -224,7 +201,6 @@ def test_list_beamng_processes_filters_by_name(monkeypatch):
 def test_launch_args_never_contain_remote_mcp(monkeypatch, tmp_path):
     """Run the start path up to Popen with everything mocked and inspect the command line."""
     monkeypatch.setattr(gamectl, "list_beamng_processes", lambda: [])
-    monkeypatch.setattr(gamectl, "is_daytime", lambda now=None: False)
     monkeypatch.setattr(gamectl, "LOCK_PATH", tmp_path / "gpu.lock")
     monkeypatch.setattr(gamectl, "STATE_PATH", tmp_path / "state.json")
     monkeypatch.setattr(gamectl, "port_open", lambda *a, **k: False)
@@ -238,7 +214,7 @@ def test_launch_args_never_contain_remote_mcp(monkeypatch, tmp_path):
 
     monkeypatch.setattr(gamectl.subprocess, "Popen", fake_popen)
     with pytest.raises(OSError):
-        gamectl.cmd_start(allow_daytime=True, profile=tmp_path / "profile")
+        gamectl.cmd_start(profile=tmp_path / "profile")
     assert "-enablemcp" in seen["args"] and "-userpath" in seen["args"]
     assert not any("mcpremote" in a for a in seen["args"])
     assert not any(a in ("-windowed", "-fullscreen", "-headless") for a in seen["args"])

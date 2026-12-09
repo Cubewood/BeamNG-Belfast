@@ -179,7 +179,7 @@ def test_no_command_can_push_main_or_pass_the_remote_mcp_flag():
 
 def test_fail_soft_commands_name_the_unlocking_task():
     qa = (SKILLS_DIR / "qa" / "SKILL.md").read_text(encoding="utf-8")
-    assert "T-309" in qa and "09:00-18:00" in qa and "BeamNG*" in qa
+    assert "T-309" in qa and "BeamNG*" in qa
     truth = (SKILLS_DIR / "truth" / "SKILL.md").read_text(encoding="utf-8")
     assert "T-503/T-506" in truth
     triage = (SKILLS_DIR / "triage" / "SKILL.md").read_text(encoding="utf-8")
