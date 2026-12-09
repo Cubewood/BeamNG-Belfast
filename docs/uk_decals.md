@@ -108,7 +108,7 @@ Done as the steps below say: test zip built with `uk_decals_pack.py` (24 files u
 
 ### Steps (as run)
 
-Done-when is "materials load with no missing textures". That needs the game, which was busy. Steps, night only (outside 09:00 to 18:00), QA profile only:
+Done-when is "materials load with no missing textures". That needs the game, which was busy. Steps, QA profile only:
 
 ```powershell
 $env:UV_CACHE_DIR='H:\BelfastData\cache\uk'; $env:UV_PYTHON_INSTALL_DIR='H:\BelfastData\uv-python'

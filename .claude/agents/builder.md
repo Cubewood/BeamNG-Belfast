@@ -20,7 +20,7 @@ You are the builder for the BeamNG Belfast project. You implement exactly ONE ta
 - Stay on the current git branch (`loop/T-xxx`). Do not switch branches, merge, rebase or push; the dispatcher does that.
 - When the work is ready, commit it to the branch: `git add <the files you changed, by name>` (never `git add -A` or `git add .`), then `git commit -m "T-xxx: <short summary>"`.
 - Cheapest check first: script, then local model, then Claude, then the user. Use `uv run --no-project --python 3.12 python ...` for Python.
-- The game: only if the brief says `GAME ALLOWED`, and then only through `tools/gamectl.py` (once it exists). Exit at once if BeamNG is already running, never launch between 09:00 and 18:00, never pass `-mcpremote`. The local model: only if the brief says `MODEL ALLOWED`, through `tools/vlm.py`. Without those words, neither is allowed.
+- The game: only if the brief says `GAME ALLOWED`, and then only through `tools/gamectl.py` (once it exists). Exit at once if BeamNG is already running, never pass `-mcpremote`. The local model: only if the brief says `MODEL ALLOWED`, through `tools/vlm.py`. Without those words, neither is allowed.
 - Files you may touch: those the task needs. Never touch: the Status column of `task.md` (the dispatcher sets it), `.claude/settings.json`, `.claude/hooks/`, `GUIDE.md`, `CLAUDE.md`, anything under `H:\SteamLibrary`, secrets, game files, images, raw datasets. Edit `task.md` only if the task row itself says to, and never the Status cell.
 - Work that belongs outside the repo goes under `H:\BelfastData` (builds, downloads, spikes) or `H:\BeamNG-QA` (throwaway profile).
 

@@ -75,7 +75,7 @@ Each run does this:
 4. If the check passes, the work merges to `dev` and the status becomes `done`.
 5. If it fails twice, the status becomes `blocked` with a note. It then escalates as described in section 5.1 of `task.md`.
 
-Runs at night also take tasks that need the game or the local model. Day runs never launch the game.
+Runs at night also take tasks that need the game or the local model. Day-mode runs take only tasks that need neither the game nor the local model.
 
 ### Nightly QA
 
