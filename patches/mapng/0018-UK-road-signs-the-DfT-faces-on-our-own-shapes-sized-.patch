@@ -1,0 +1,829 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cubewood <330162352+Cubewood@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:56:49 +0000
+Subject: [PATCH] UK road signs: the DfT faces on our own shapes, sized and
+ mounted by the Traffic Signs Manual
+
+In a UK level (road rules GB) the signs MapNG places become UK signs: STOP 601.1, GIVE WAY 602, no entry 616,
+one-way 652, the roundabout warning 510, speed limit roundels 670 (20 to 60 mph), bend and double bend 512 and
+513, road humps 557.1 with its plate. The shapes, textures and materials are made outside MapNG
+(pipeline/uk_signs.py) and shipped in art/uk_signs_cubewood. A kind with no UK face (priority road, chevron
+boards, speed limits outside 20 to 60 mph) is not placed.
+
+Size by the road's speed limit (TSM 3 tables 2-2, 3-1, 8-1, A-1; TSM 4 table A-1), lower edge 2.3 m on roads
+of 40 mph or under and 1.5 m above (TSM 3 1.9.1, 8.17.4), a 76 mm post behind the plate. The roundabout warning
+and curve warnings stand where TSM 4 puts them for the speed. A Give Way sign for every minor mouth that has a
+Give Way line (ukJunctions.impliedGiveWays). Only mapped limits make speed signs and only mapped limits count
+as a change (belfast:speed_source default and inherited do not).
+
+diff --git a/services/curveWarningSigns.js b/services/curveWarningSigns.js
+index c6ed75a..2af99cc 100644
+--- a/services/curveWarningSigns.js
++++ b/services/curveWarningSigns.js
+@@ -9,7 +9,8 @@
+ // Pure: callers pass world-space carriageways and lookups.
+ 
+ import { US_SIGN_SHAPES } from './beamngPropLibrary.js';
+-import { parseSignedSpeed } from './roadSigns.js';
++import { parseMappedSpeed } from './roadSigns.js';
++import { roadMph, ukWarningAdvanceM } from './ukRoadSigns.js';
+ 
+ const IT = '/art/shapes/garage_and_dealership/Clutter/italy_traf_sign_';
+ export const CURVE_SIGN_SETS = {
+@@ -26,6 +27,10 @@ export const CURVE_SIGN_SETS = {
+     chevronLeft: `${IT}arrow_left.dae`, chevronRight: `${IT}arrow_right.dae`,
+   },
+ };
++// The United Kingdom places the same kinds (the chevron boards and the double bend for a winding road included);
++// the export turns each into its UK face, or leaves it out where the UK has none (ukRoadSigns.js). The shapes here
++// are stand-ins that the conversion replaces.
++CURVE_SIGN_SETS.uk = CURVE_SIGN_SETS.white;
+ 
+ // Rural roads: residential streets and the like curve gently at low speeds.
+ const CURVE_CLASSES = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'unclassified']);
+@@ -38,7 +43,7 @@ const WARN_TURN_DEG = 35;        // ... turning this much gets a warning
+ const CHEVRON_RADIUS_M = 60;     // tighter than this: chevrons along its outside
+ const MERGE_GAP_M = 8;           // same-way curve pieces this close are one curve
+ const REVERSE_GAP_M = 183;       // the next opposite curve within 600 ft: reverse curve
+-const ADVANCE_M = 50;            // warning this far before the first curve
++const ADVANCE_M = 50;            // warning this far before the first curve (UK: by the road's speed, TSM 4 Appendix A)
+ const MIN_ADVANCE_M = 15;
+ const KERB_M = 1.5;
+ const MAX_CHEVRONS = 8;
+@@ -150,14 +155,14 @@ export function placeCurveWarnings({ carriageways = [], heightAt, isBlocked = ()
+   const props = [];
+   const counts = {};
+   const taken = new Set();
+-  const put = (kind, x, y, d, sideVec, offset) => {
++  const put = (kind, x, y, d, sideVec, offset, mph) => {
+     for (let shift = 0; shift <= 2; shift += 0.5) {
+       const px = x + sideVec[0] * (offset + shift);
+       const py = y + sideVec[1] * (offset + shift);
+       const key = `${Math.round(px / 3)},${Math.round(py / 3)}`;
+       if (taken.has(key) || isBlocked(px, py)) continue;
+       taken.add(key);
+-      props.push({ kind, shape: set[kind], position: [px, py, heightAt(px, py)], yaw: Math.atan2(-d[0], d[1]) });
++      props.push({ kind, shape: set[kind], position: [px, py, heightAt(px, py)], yaw: Math.atan2(-d[0], d[1]), mph });
+       counts[kind] = (counts[kind] || 0) + 1;
+       return true;
+     }
+@@ -166,7 +171,8 @@ export function placeCurveWarnings({ carriageways = [], heightAt, isBlocked = ()
+ 
+   for (const cw of joinPieces(carriageways)) {
+     if (!CURVE_CLASSES.has(String(cw.highway ?? cw.tags?.highway ?? '')) || !(cw.nodes?.length > 4)) continue;
+-    const limit = parseSignedSpeed(cw.tags?.maxspeed);
++    const limit = parseMappedSpeed(cw.tags);
++    const mph = roadMph(cw.tags);
+     if (limit && limit.value <= (SLOW_LIMIT[limit.unit] ?? 0)) continue;
+     const curves = findCurves(cw.nodes);
+     if (!curves.length) continue;
+@@ -186,7 +192,8 @@ export function placeCurveWarnings({ carriageways = [], heightAt, isBlocked = ()
+         const first = seq[g];
+         const n = e - g + 1;
+         const kind = `${n === 1 ? 'curve' : n === 2 ? 'reverse' : 'winding'}${first.left ? 'Left' : 'Right'}`;
+-        const u = first.u0 - ADVANCE_M;
++        const advance = style === 'uk' ? ukWarningAdvanceM(mph) : ADVANCE_M;
++        const u = first.u0 - advance;
+         const uSign = u >= 3 ? u : (first.u0 - 3 >= MIN_ADVANCE_M ? 3 : null);
+         if (uSign !== null) {
+           const at = pointAt(cw.nodes, toS(uSign));
+@@ -194,7 +201,7 @@ export function placeCurveWarnings({ carriageways = [], heightAt, isBlocked = ()
+             const d = [at.t[0] * dir, at.t[1] * dir];
+             const right = [d[1], -d[0]];
+             const kerb = leftHandTraffic ? [-right[0], -right[1]] : right;
+-            put(kind, at.x, at.y, d, kerb, cw.half + KERB_M);
++            put(kind, at.x, at.y, d, kerb, cw.half + KERB_M, mph);
+           }
+         }
+         // chevrons along the outside of each sharp curve of the group
+@@ -211,7 +218,7 @@ export function placeCurveWarnings({ carriageways = [], heightAt, isBlocked = ()
+             const right = [d[1], -d[0]];
+             // outside of a left curve is on the right of travel, and vice versa
+             const outside = c.left ? right : [-right[0], -right[1]];
+-            put(c.left ? 'chevronLeft' : 'chevronRight', at.x, at.y, d, outside, cw.half + KERB_M);
++            put(c.left ? 'chevronLeft' : 'chevronRight', at.x, at.y, d, outside, cw.half + KERB_M, mph);
+           }
+         }
+         g = e + 1;
+diff --git a/services/exportBeamNGLevel.js b/services/exportBeamNGLevel.js
+index fd72428..555c2d0 100644
+--- a/services/exportBeamNGLevel.js
++++ b/services/exportBeamNGLevel.js
+@@ -128,6 +128,7 @@ import {
+ } from './beamngBiomeCatalog.js';
+ import { resolveRegionalBiome } from './beamngRegion.js';
+ import { isUkRoadRules, ukJunctionContext, ukJunctionLines, ukLineLayers, ukLineNodes } from './ukRoadMarkings.js';
++import { ukSignFor, ukSignObjects } from './ukRoadSigns.js';
+ import { UK_CORNER_RADII } from './ukJunctions.js';
+ 
+ const BEAMNG_EXPORT_SERVICE_LOG = '[BeamNG Export Service]';
+@@ -12331,6 +12332,7 @@ async function runBeamNGLevelExport(terrainData, center, options, jobLog) {
+       })(),
+       style: getMarkingStyle(exportTerrainData.roadRules),
+       leftHandTraffic: !!exportTerrainData.roadRules?.leftHandTraffic,
++      requireRoadAhead: isUkRoadRules(exportTerrainData.roadRules),
+     })
+     : { statics: [], chevrons: [], signs: [], counts: {}, skipped: {} };
+   // carports: Italy's carport model tiled over each carport footprint
+@@ -12383,7 +12385,8 @@ async function runBeamNGLevelExport(terrainData, center, options, jobLog) {
+         const index = buildCarriagewayIndex(groundCarriageways);
+         return (x, y) => isOnOtherCarriageway(index, x, y, 0.5, () => false) || underDeck(x, y, getTerrainHeightAtWorldXY(x, y, exportTerrainData, squareSize), 4);
+       })(),
+-      style: getMarkingStyle(exportTerrainData.roadRules),
++      // (the UK's warnings stand where TSM 4 puts them, and become its faces below)
++      style: isUkRoadRules(exportTerrainData.roadRules) ? 'uk' : getMarkingStyle(exportTerrainData.roadRules),
+       leftHandTraffic: !!exportTerrainData.roadRules?.leftHandTraffic,
+     })
+     : { props: [], counts: {} };
+@@ -12906,14 +12909,34 @@ async function runBeamNGLevelExport(terrainData, center, options, jobLog) {
+   const sidewalksDae = sidewalkTileDaes.length > 0;
+   // signs off the drawn roads (onto the verge, the sidewalk or the median)
+   // and on the finished ground (settleSigns)
++  // In a UK level the signs are the DfT's pictures on our own shapes (ukRoadSigns.js, shipped by the export wrapper):
++  // the curve and road hump signs, placed with the stock shapes, are turned into their UK faces here, and a kind the
++  // UK has no face for (the chevron boards) is left out
++  const ukSigns = isUkRoadRules(exportTerrainData.roadRules);
++  const ukDropped = {};
++  const toUk = (sign) => {
++    const uk = ukSignFor(sign.kind, sign.mph, levelName);
++    if (!uk) { ukDropped[sign.kind] = (ukDropped[sign.kind] || 0) + 1; return []; }
++    return [{ ...sign, uk: true, face: uk.face, shape: uk.shape, size: uk.size, hn: uk.hn, lowerEdge: uk.lowerEdge, mph: uk.mph }];
++  };
+   const settled = settleSigns([...buildRoadSignProps(exportTerrainData, squareSize, {
+-    style: getMarkingStyle(exportTerrainData.roadRules),
+-  }).props, ...calming.signs, ...curveWarnings.props], {
++    style: ukSigns ? 'uk' : getMarkingStyle(exportTerrainData.roadRules),
++    levelName,
++  }).props, ...(ukSigns ? calming.signs.flatMap(toUk) : calming.signs), ...(ukSigns ? curveWarnings.props.flatMap(toUk) : curveWarnings.props)], {
+     index: buildCarriagewayIndex(groundCarriageways),
+     groundAt: (x, y) => getTerrainHeightAtWorldXY(x, y, exportTerrainData, squareSize),
+   });
+   const plateOf = new Map(Object.values(US_SIGN_SHAPES).filter((v) => v.post).map((v) => [v.shapeFile, v]));
+   const signObjects = settled.signs.flatMap((sign, i) => {
++    if (sign.uk) {
++      // a UK sign: the plate on its post, the plate's face to the traffic (ukRoadSigns.js)
++      const { plate: uPlate, post } = ukSignObjects(sign, levelName);
++      const at = (p) => p.map((v) => roundTo(v, 3));
++      return [
++        { __parent: 'signs', class: 'TSStatic', name: `sign_${sign.kind}_${i}`, persistentId: generatePersistentId(), position: at(uPlate.position), rotationMatrix: rotationMatrixFromYaw(sign.yaw), scale: uPlate.scale.map((v) => roundTo(v, 4)), shapeName: uPlate.shapeName, useInstanceRenderData: true },
++        { __parent: 'signs', class: 'TSStatic', name: `sign_post_${i}`, persistentId: generatePersistentId(), position: at(post.position), rotationMatrix: rotationMatrixFromYaw(sign.yaw), scale: post.scale.map((v) => roundTo(v, 4)), shapeName: post.shapeName, useInstanceRenderData: true },
++      ];
++    }
+     const plate = plateOf.get(sign.shape);
+     const base = sign.position.map((v) => roundTo(v, 3));
+     const obj = {
+@@ -12930,6 +12953,11 @@ async function runBeamNGLevelExport(terrainData, center, options, jobLog) {
+     return plate ? [obj, { ...obj, name: `sign_post_${i}`, persistentId: generatePersistentId(), position: base, shapeName: PROP_SHAPES[plate.post].shapeFile }] : [obj];
+   });
+   if (settled.moved || settled.dropped) console.log(`${BEAMNG_EXPORT_SERVICE_LOG} Signs: ${settled.moved} moved off the road, ${settled.dropped} left out (no ground beside it).`);
++  if (ukSigns) {
++    const byFace = {};
++    for (const sign of settled.signs) byFace[sign.face] = (byFace[sign.face] || 0) + 1;
++    console.log(`${BEAMNG_EXPORT_SERVICE_LOG} UK signs: ${JSON.stringify(byFace)}; no UK face, left out: ${JSON.stringify(ukDropped)}.`);
++  }
+   const trafficSignalObjects = buildTrafficSignalObjects(signalProps);
+   const streetFurnitureObjects = buildStreetFurnitureObjects(exportTerrainData, squareSize, biome, {
+     carriageways: groundCarriageways,
+diff --git a/services/roadSigns.js b/services/roadSigns.js
+index b11bbf0..99b6ad0 100644
+--- a/services/roadSigns.js
++++ b/services/roadSigns.js
+@@ -28,10 +28,15 @@ import {
+ } from './signalApproaches.js';
+ import { makeRoadNodeKey } from './roadNetwork.js';
+ import { US_SIGN_SHAPES } from './beamngPropLibrary.js';
++import { impliedGiveWays } from './ukJunctions.js';
++import { roadMph, ukSignFor, ukWarningAdvanceM } from './ukRoadSigns.js';
+ 
+ const ECA = '/levels/east_coast_usa/art/shapes/signs_usa/';
+ const IT = '/art/shapes/garage_and_dealership/Clutter/italy_traf_sign_';
+ 
++// The United Kingdom's signs (ukRoadSigns.js) are our own shapes with the DfT's
++// pictures; the entries here only say which kinds exist (a kind left out is not
++// placed: the UK has no priority-road sign), the shape comes from ukSignFor.
+ // North America uses East Coast USA's signs (mph), with the speed limits it
+ // lacks from Utah and West Coast USA (no stock 35 / 45 / 55 / 65 mph sign: those
+ // roads go unsigned rather than showing a wrong number); everywhere else the
+@@ -62,6 +67,16 @@ export const SIGN_SETS = {
+     roundabout: `${IT}roundabout.dae`,
+     speed: Object.fromEntries([30, 50, 60, 80, 90, 100].map((v) => [v, `${IT}speed_${v}.dae`])),
+   },
++  uk: {
++    unit: 'mph',
++    uk: true,
++    stop: true,
++    give_way: true,
++    one_way: true,
++    no_entry: true,
++    roundabout: true,
++    speed: { 20: true, 30: true, 40: true, 50: true, 60: true },
++  },
+ };
+ 
+ const KERB_GAP_M = 1.5;
+@@ -89,6 +104,15 @@ export function parseSignedSpeed(raw) {
+   return { value: Number(match[1]), unit: match[2] === 'mph' ? 'mph' : 'km/h' };
+ }
+ 
++// The same, for a limit OSM maps: the speed step (pipeline/speed_limits.py) fills every road with a limit and says
++// where it came from in belfast:speed_source. A limit it made up (default) or took from a neighbour (inherited)
++// is not evidence of a sign, so it makes none and is not one to change from.
++export function parseMappedSpeed(tags = {}) {
++  const source = norm(tags?.['belfast:speed_source']);
++  if (source === 'default' || source === 'inherited') return null;
++  return parseSignedSpeed(tags?.maxspeed);
++}
++
+ const isRoundabout = (road) => norm(road?.tags?.junction) === 'roundabout';
+ 
+ // Only streets that are drawn as roads get signs: service roads (parking
+@@ -104,7 +128,7 @@ const isSignedRoad = (road) => {
+  * Sign placements for an export: [{ kind, shape, position, yaw, provenance }]
+  * in world space, plus counts for the export report.
+  */
+-export function buildRoadSignProps(terrainData, squareSize, { style = 'americas' } = {}) {
++export function buildRoadSignProps(terrainData, squareSize, { style = 'americas', levelName = 'level' } = {}) {
+   const junctions = collectJunctionApproaches(terrainData);
+   if (!junctions) return { props: [], counts: {} };
+   const { graph, projector, roadFeatures, intersections, stopApproaches, yieldApproaches, crossingKeys } = junctions;
+@@ -116,9 +140,15 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+   const skipped = {};
+   const count = (key, bucket = counts) => { bucket[key] = (bucket[key] || 0) + 1; };
+ 
+-  // One sign for travel direction `dir` at (x, y) on a road `halfWidth` wide.
+-  const place = (kind, x, y, dir, halfWidth, provenance, shapeOverride = null) => {
+-    const shape = shapeOverride ?? set[kind];
++  // One sign for travel direction `dir` at (x, y) on a road `halfWidth` wide. `mph` is the limit of the road it
++  // serves (UK sign sizes); `value` the number on a speed limit sign.
++  const place = (kind, x, y, dir, halfWidth, provenance, shapeOverride = null, mph = null, value = null) => {
++    let shape = shapeOverride ?? set[kind];
++    let uk = null;
++    if (set.uk) {
++      uk = ukSignFor(kind, mph, levelName, value);
++      shape = uk?.shape;
++    }
+     if (!shape) { count(kind, skipped); return false; }
+     const len = Math.hypot(dir[0], dir[1]) || 1;
+     const d = [dir[0] / len, dir[1] / len];
+@@ -136,6 +166,7 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+         position: geoToWorld(ll.lat, ll.lng, terrainData, squareSize, 0).map((v) => Math.round(v * 1000) / 1000),
+         yaw: Math.atan2(-d[0], d[1]),
+         provenance,
++        ...(uk ? { uk: true, face: uk.face, size: uk.size, hn: uk.hn, lowerEdge: uk.lowerEdge, mph: uk.mph } : {}),
+       });
+       count(`${kind}:${provenance}`);
+       return true;
+@@ -146,7 +177,7 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+   // A second sign behind the first on the same approach.
+   const placeBehind = (kind, approach, provenance) => place(
+     kind, approach.x - approach.dir[0] * STACK_M, approach.y - approach.dir[1] * STACK_M,
+-    approach.dir, approach.halfWidth, provenance,
++    approach.dir, approach.halfWidth, provenance, null, roadMph(approach.road?.tags),
+   );
+ 
+   const controlledArms = new Set();
+@@ -157,12 +188,12 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+ 
+   // ── Stop and give way (mapped, stop=all, junction-node) ─────────────────
+   for (const a of stopApproaches) {
+-    place('stop', a.x, a.y, a.dir, a.halfWidth, a.hintTags ? 'osm' : 'derived');
++    place('stop', a.x, a.y, a.dir, a.halfWidth, a.hintTags ? 'osm' : 'derived', null, roadMph(a.road?.tags));
+     controlledArms.add(a.armId);
+     controlledJunctions.add(a.junctionKey);
+   }
+   for (const a of yieldApproaches) {
+-    place('give_way', a.x, a.y, a.dir, a.halfWidth, a.hintTags ? 'osm' : 'derived');
++    place('give_way', a.x, a.y, a.dir, a.halfWidth, a.hintTags ? 'osm' : 'derived', null, roadMph(a.road?.tags));
+     controlledArms.add(a.armId);
+     controlledJunctions.add(a.junctionKey);
+   }
+@@ -175,13 +206,31 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+       if (isRoundabout(arm.edge.road) || !isSignedRoad(arm.edge.road) || controlledArms.has(arm.armId)) continue;
+       const a = approachFromArm(arm, armStopDistance(arm, arms, crossingKeys));
+       if (!a) continue;
+-      place('give_way', a.x, a.y, a.dir, a.halfWidth, 'derived');
+-      if (set.roundabout) placeBehind('roundabout', a, 'derived');
++      const mph = roadMph(a.road?.tags);
++      place('give_way', a.x, a.y, a.dir, a.halfWidth, 'derived', null, mph);
++      if (set.uk) {
++        // UK: the roundabout warning (diagram 510) stands before the junction by the distance TSM 4 gives for the
++        // speed, not on the Give Way post (TSM 3 1.10.2); an arm shorter than that puts it as far back as it goes
++        const adv = approachFromArm(arm, armStopDistance(arm, arms, crossingKeys) + ukWarningAdvanceM(mph));
++        if (adv && Math.hypot(adv.x - a.x, adv.y - a.y) >= 3) place('roundabout', adv.x, adv.y, adv.dir, adv.halfWidth, 'derived', null, mph);
++        else count('roundabout:too_close', skipped);
++      } else if (set.roundabout) placeBehind('roundabout', a, 'derived');
+       controlledArms.add(arm.armId);
+     }
+     controlledJunctions.add(node.key);
+   }
+ 
++  // ── UK: a Give Way sign at every minor mouth that has a Give Way line ───
++  // The same arms ukJunctions.impliedGiveWays gives the paint (patch 0008), so a line and its sign agree.
++  if (set.uk) {
++    for (const a of impliedGiveWays(junctions)) {
++      if (controlledArms.has(a.armId)) continue;
++      place('give_way', a.x, a.y, a.dir, a.halfWidth, 'derived', null, roadMph(a.road?.tags));
++      controlledArms.add(a.armId);
++      controlledJunctions.add(a.junctionKey);
++    }
++  }
++
+   // ── Derived priority (Vienna-convention countries only) ─────────────────
+   // A residential street meeting a tertiary-or-bigger road gives way; the
+   // bigger road's approaches get the priority-road sign. US streets use stop
+@@ -198,7 +247,7 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+       if (minors.length === 0) continue;
+       for (const arm of minors) {
+         const a = approachFromArm(arm, armStopDistance(arm, arms, crossingKeys));
+-        if (a) place('give_way', a.x, a.y, a.dir, a.halfWidth, 'derived');
++        if (a) place('give_way', a.x, a.y, a.dir, a.halfWidth, 'derived', null, roadMph(a.road?.tags));
+       }
+       for (const arm of arms.filter((x) => rankOf(x) === maxRank)) {
+         const a = approachFromArm(arm, armStopDistance(arm, arms, crossingKeys) + 10);
+@@ -209,12 +258,13 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+ 
+   // ── Speed limits where the limit changes (OSM values only) ──────────────
+   // Per way and travel direction: at the way's entry node, if any road
+-  // arriving there has a different MAPPED limit, sign the new one.
++  // arriving there has a different MAPPED limit, sign the new one. A limit the
++  // speed step defaulted or inherited does not count, here or on the other road.
+   const nodeOf = (pt) => graph.nodes.get(makeRoadNodeKey(pt));
+   const signed = new Set();
+   for (const road of roadFeatures) {
+     if (!isSignedRoad(road)) continue;
+-    const speed = parseSignedSpeed(road.tags?.maxspeed);
++    const speed = parseMappedSpeed(road.tags);
+     if (!speed) continue;
+     const geom = road.geometry;
+     const way = onewayDirection(road.tags);
+@@ -225,12 +275,11 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+       if (!entry || !next) continue;
+       const firstEdge = entry.edges.find((e) => e.road === road && otherEnd(e, entry) === next);
+       if (!firstEdge) continue;
+-      const differs = entry.edges.some((e) => e.road !== road && canArrive(e, entry)
+-        && (() => {
+-          const other = parseSignedSpeed(e.road.tags?.maxspeed);
+-          return other && (other.value !== speed.value || other.unit !== speed.unit);
+-        })());
+-      if (!differs) continue;
++      // (the limits of the roads arriving with a different mapped limit: the highest is the approach speed)
++      const arriving = entry.edges.filter((e) => e.road !== road && canArrive(e, entry)).map((e) => parseMappedSpeed(e.road.tags))
++        .filter((other) => other && (other.value !== speed.value || other.unit !== speed.unit));
++      if (arriving.length === 0) continue;
++      const approachMph = Math.max(...arriving.map((o) => (o.unit === 'mph' ? o.value : 0)), speed.unit === 'mph' ? speed.value : 0);
+       const key = `${entry.key}|${next.key}`;
+       if (signed.has(key)) continue;
+       signed.add(key);
+@@ -242,7 +291,7 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+         count(`speed_${speed.value}${speed.unit === 'mph' ? 'mph' : ''}`, skipped);
+         continue;
+       }
+-      place('speed', at.x, at.y, at.outward, firstEdge.halfWidth, 'osm', set.speed[speed.value]);
++      place('speed', at.x, at.y, at.outward, firstEdge.halfWidth, 'osm', set.uk ? null : set.speed[speed.value], approachMph, speed.value);
+     }
+   }
+ 
+@@ -260,14 +309,14 @@ export function buildRoadSignProps(terrainData, squareSize, { style = 'americas'
+       if (path.length < ONE_WAY_MIN_LENGTH_M && path.end) continue;
+       if (isJunction(entry)) {
+         const at = pointAlong(path, ONE_WAY_SIGN_AFTER_M);
+-        if (at) place('one_way', at.x, at.y, at.outward, firstEdge.halfWidth, 'osm');
++        if (at) place('one_way', at.x, at.y, at.outward, firstEdge.halfWidth, 'osm', null, roadMph(road.tags));
+       }
+       // No entry, facing drivers who would turn in at the exit end.
+       const lastEdge = exit?.edges.find((e) => e.road === road && otherEnd(e, exit) === nodeOf(geom[geom.length - 2]));
+       if (exit && lastEdge && isJunction(exit)) {
+         const back = walk(exit, lastEdge, NO_ENTRY_INSIDE_M * 2);
+         const at = pointAlong(back, NO_ENTRY_INSIDE_M);
+-        if (at) place('no_entry', at.x, at.y, at.outward, lastEdge.halfWidth, 'osm');
++        if (at) place('no_entry', at.x, at.y, at.outward, lastEdge.halfWidth, 'osm', null, roadMph(road.tags));
+       }
+     }
+   }
+diff --git a/services/trafficCalming.js b/services/trafficCalming.js
+index 27607c2..3b85cd8 100644
+--- a/services/trafficCalming.js
++++ b/services/trafficCalming.js
+@@ -18,6 +18,7 @@
+ // Pure: callers pass world-space roads and lookups.
+ 
+ import { CALMING_SHAPES } from './beamngPropLibrary.js';
++import { roadMph } from './ukRoadSigns.js';
+ 
+ export const HUMP_SIGN_SHAPES = {
+   americas: '/levels/east_coast_usa/art/shapes/signs_usa/sign_bump.dae',
+@@ -43,6 +44,8 @@ const HUMP_H = 0.083;
+ const TABLE_H = 0.107;
+ const TABLE_RAMP_L = 0.7;
+ const SIGN_BEFORE_M = 30;        // the warning sign this far ahead of the first hump
++const SIGN_BEFORE_SHORTER_M = [20, 12];   // requireRoadAhead: where the road bends sooner, as far back as it runs straight
++const SIGN_STRAIGHT_COS = Math.cos((25 * Math.PI) / 180);
+ const SIGN_RUN_M = 150;          // humps this close, going the same way, share a sign
+ const SIGN_KERB_M = 1.5;
+ 
+@@ -116,13 +119,15 @@ export function calmingProfileAt(kind, u) {
+  * @param {Function} [p.isBlocked]  (x, y) -> true where a warning sign may not stand (another road)
+  * @param {'americas'|'white'} [p.style]
+  * @param {boolean} [p.leftHandTraffic]
++ * @param {boolean} [p.requireRoadAhead] a warning sign stands only where the road runs straight back to it (30,
++ *   then 20 or 12 m); else it is left out: a sign put straight back round a bend faces nobody (the UK signs, T-409)
+  */
+-export function placeTrafficCalming({ features = [], carriageways = [], toWorld, heightAt, isBlocked = () => false, style = 'americas', leftHandTraffic = false }) {
++export function placeTrafficCalming({ features = [], carriageways = [], toWorld, heightAt, isBlocked = () => false, style = 'americas', leftHandTraffic = false, requireRoadAhead = false }) {
+   const statics = [];
+   const chevrons = [];
+   const signs = [];
+   const counts = { bump: 0, hump: 0, table: 0, cushion: 0 };
+-  const skipped = { offRoad: 0, unsupported: 0 };
++  const skipped = { offRoad: 0, unsupported: 0, signOffRoad: 0 };
+ 
+   const drawn = buildLineIndex(carriageways.filter((cw) => cw.nodes?.length > 1).map((cw) => ({ points: cw.nodes, cw })));
+   const serviceLines = [];
+@@ -226,11 +231,21 @@ export function placeTrafficCalming({ features = [], carriageways = [], toWorld,
+       // by heading, not road piece: OSM splits a street at every junction
+       const dirKey = Math.round((Math.atan2(d[1], d[0]) * 8) / Math.PI);
+       if (signRuns.some((r) => r.dirKey === dirKey && Math.hypot(r.x - x, r.y - y) < SIGN_RUN_M)) continue;
+-      const kx = x - d[0] * SIGN_BEFORE_M + side[0] * (road.half + SIGN_KERB_M);
+-      const ky = y - d[1] * SIGN_BEFORE_M + side[1] * (road.half + SIGN_KERB_M);
++      let kx = null; let ky = null;
++      for (const back of requireRoadAhead ? [SIGN_BEFORE_M, ...SIGN_BEFORE_SHORTER_M] : [SIGN_BEFORE_M]) {
++        if (requireRoadAhead) {
++          const bx = x - d[0] * back; const by = y - d[1] * back;
++          const there = drawn(bx, by, road.half + 1) || service(bx, by, road.half + 1);
++          if (!there || Math.abs(there.tangent[0] * d[0] + there.tangent[1] * d[1]) < SIGN_STRAIGHT_COS) continue;
++        }
++        kx = x - d[0] * back + side[0] * (road.half + SIGN_KERB_M);
++        ky = y - d[1] * back + side[1] * (road.half + SIGN_KERB_M);
++        break;
++      }
++      if (kx === null) { skipped.signOffRoad++; continue; }
+       if (isBlocked(kx, ky)) continue;
+       signRuns.push({ dirKey, x, y });
+-      signs.push({ kind: 'bump', shape: HUMP_SIGN_SHAPES[style] ?? HUMP_SIGN_SHAPES.white, position: [kx, ky, heightAt(kx, ky)], yaw: Math.atan2(-d[0], d[1]) });
++      signs.push({ kind: 'bump', shape: HUMP_SIGN_SHAPES[style] ?? HUMP_SIGN_SHAPES.white, position: [kx, ky, heightAt(kx, ky)], yaw: Math.atan2(-d[0], d[1]), mph: roadMph(road.tags) });
+     }
+   }
+   return { statics, chevrons, signs, counts, skipped };
+diff --git a/services/ukRoadSigns.js b/services/ukRoadSigns.js
+new file mode 100644
+index 0000000..ec91a52
+--- /dev/null
++++ b/services/ukRoadSigns.js
+@@ -0,0 +1,147 @@
++// UK road signs for a level whose road rules are the United Kingdom's
++// (ukRoadMarkings.isUkRoadRules). The faces are the Department for Transport's
++// own traffic sign images (Crown copyright), drawn into the level outside
++// MapNG as shapes of our own (art/uk_signs_cubewood/uk_sign_<face>_cubewood.dae:
++// a flat plate cut to the sign's outline, face toward local -Y like the stock
++// signs, its lower edge at local z 0, size 1 m along the measure the Traffic
++// Signs Manual sizes it by) with materials of our own. This file is the table
++// that says which face a placed kind gets, how big, and how high; it mirrors
++// rules/uk_signs.yaml (tests/rules/test_uk_signs.py checks the two agree).
++//
++// A kind with no entry here has no accurate UK face and is not placed:
++// priority_road (not a UK sign), the chevron boards (diagram 515 is not among
++// the DfT's published images) and speed limits other than 20 to 60 mph.
++//
++// Sizes: Traffic Signs Manual chapter 3 (Tables 2-2, 3-1, 8-1, 8-2, Appendix A)
++// and chapter 4 (Appendix A Table A-1), by the speed limit of the road served.
++// Mounting: TSM 3 1.9.1 and 8.17.4.
++
++export const UK_SIGN_FOLDER = 'uk_signs_cubewood';
++export const UK_POST_SHAPE = 'uk_sign_post_cubewood.dae';
++
++// A post: 76 mm, 0.3 m of it below the ground, standing 0.06 m behind the plate.
++export const UK_POST = Object.freeze({ diameter: 0.076, embed: 0.3, behind: 0.06, topBelowSign: 0.05 });
++
++// Plate height / size, for each face (the size is the measure TSM 3 / 4 give:
++// 1 m along it in the shape file). The composite face (road hump + plate) is
++// the triangle over its plate.
++export const UK_FACES = Object.freeze({
++  stop_601_1: { sizeKey: 'stop', hn: 1 },
++  give_way_602: { sizeKey: 'give_way', hn: 0.866 },
++  no_entry_616: { sizeKey: 'no_entry', hn: 1 },
++  one_way_652: { sizeKey: 'one_way', hn: 1 },
++  roundabout_510: { sizeKey: 'warning', hn: 1 },
++  speed_20: { sizeKey: 'speed', hn: 1 },
++  speed_30: { sizeKey: 'speed', hn: 1 },
++  speed_40: { sizeKey: 'speed', hn: 1 },
++  speed_50: { sizeKey: 'speed', hn: 1 },
++  speed_60: { sizeKey: 'speed', hn: 1 },
++  bend_right_512: { sizeKey: 'warning', hn: 1 },
++  bend_left_512: { sizeKey: 'warning', hn: 1 },
++  double_bend_left_513: { sizeKey: 'warning', hn: 1 },
++  double_bend_right_513: { sizeKey: 'warning', hn: 1 },
++  road_humps_557_1: { sizeKey: 'warning', hn: 1.5962 },
++});
++
++// What each placed kind becomes (a number key: the speed value).
++export const UK_FACE_OF = Object.freeze({
++  stop: 'stop_601_1',
++  give_way: 'give_way_602',
++  no_entry: 'no_entry_616',
++  one_way: 'one_way_652',
++  roundabout: 'roundabout_510',
++  bump: 'road_humps_557_1',
++  speed: Object.freeze({ 20: 'speed_20', 30: 'speed_30', 40: 'speed_40', 50: 'speed_50', 60: 'speed_60' }),
++  curveLeft: 'bend_left_512',
++  curveRight: 'bend_right_512',
++  reverseLeft: 'double_bend_left_513',
++  reverseRight: 'double_bend_right_513',
++  windingLeft: 'double_bend_left_513',
++  windingRight: 'double_bend_right_513',
++});
++
++// [up to this speed in mph, size in mm]
++export const UK_SIZE_BANDS = Object.freeze({
++  stop: [[30, 750], [40, 900], [50, 1200], [999, 1200]],
++  give_way: [[30, 600], [40, 750], [50, 900], [60, 1200], [999, 1200]],
++  no_entry: [[20, 600], [40, 750], [50, 900], [999, 1200]],
++  one_way: [[40, 450], [999, 675]],
++  warning: [[30, 600], [40, 750], [50, 900], [60, 1200], [999, 1200]],
++  speed: [[50, 600], [60, 750], [999, 900]],
++});
++
++// Lower edge above the ground: 2.3 m over a footway (roads of 40 mph or under), else 1.5 m.
++export const UK_BUILT_UP_MAX_MPH = 40;
++export const UK_LOWER_EDGE_M = Object.freeze({ builtUp: 2.3, openRoad: 1.5 });
++
++// TSM 4 Appendix A Table A-1, column 4: a warning sign this far (the near end of the range) before its hazard.
++const WARNING_ADVANCE_M = [[30, 45], [40, 45], [50, 110], [60, 180], [999, 245]];
++
++const FALLBACK_MPH = 30;
++
++const band = (bands, mph) => (bands.find(([upTo]) => mph <= upTo) ?? bands[bands.length - 1])[1];
++
++/** Size in metres of a sign of `sizeKey` on a road limited to `mph`. */
++export function ukSizeM(sizeKey, mph) {
++  const bands = UK_SIZE_BANDS[sizeKey];
++  if (!bands) throw new Error(`no UK sign size for ${sizeKey}`);
++  return band(bands, Number.isFinite(mph) ? mph : FALLBACK_MPH) / 1000;
++}
++
++/** Height of the sign's lower edge above the ground beside the post. */
++export const ukLowerEdgeM = (mph) => (
++  (Number.isFinite(mph) ? mph : FALLBACK_MPH) <= UK_BUILT_UP_MAX_MPH ? UK_LOWER_EDGE_M.builtUp : UK_LOWER_EDGE_M.openRoad
++);
++
++/** How far before the hazard a warning sign stands, in metres. */
++export const ukWarningAdvanceM = (mph) => band(WARNING_ADVANCE_M, Number.isFinite(mph) ? mph : FALLBACK_MPH);
++
++export const ukShapePath = (levelName, face) => `/levels/${levelName}/art/${UK_SIGN_FOLDER}/uk_sign_${face}_cubewood.dae`;
++export const ukPostShapePath = (levelName) => `/levels/${levelName}/art/${UK_SIGN_FOLDER}/${UK_POST_SHAPE}`;
++
++/** The face id for a placed kind (and, for speed limits, the value), or null when the UK has none. */
++export function ukFaceFor(kind, value = null) {
++  const face = UK_FACE_OF[kind];
++  if (face && typeof face === 'object') return face[value] ?? null;
++  return face ?? null;
++}
++
++/**
++ * What a placed sign becomes in a UK level: { face, shape, size (m), hn, lowerEdge (m), mph }, or null when the UK
++ * has no sign for it. `mph` is the speed limit of the road served (the approach limit, for a speed limit sign).
++ */
++export function ukSignFor(kind, mph, levelName, value = null) {
++  const face = ukFaceFor(kind, value);
++  if (!face) return null;
++  const speed = Number.isFinite(mph) ? mph : FALLBACK_MPH;
++  const { sizeKey, hn } = UK_FACES[face];
++  return { face, shape: ukShapePath(levelName, face), size: ukSizeM(sizeKey, speed), hn, lowerEdge: ukLowerEdgeM(speed), mph: speed };
++}
++
++/**
++ * Objects for a placed UK sign: the plate (scaled to its size, raised to its lower edge) and its post behind it.
++ * `sign` carries { kind, face, shape, size, hn, lowerEdge, position: [x, y, ground], yaw }; the face looks along
++ * local -Y, so the traffic travels along (-sin yaw, cos yaw) and the post is put that far behind the plate.
++ */
++export function ukSignObjects(sign, levelName) {
++  const [x, y, z] = sign.position;
++  const travel = [-Math.sin(sign.yaw), Math.cos(sign.yaw)];
++  const top = sign.lowerEdge + sign.size * sign.hn;
++  const postTop = top - UK_POST.topBelowSign;
++  return {
++    plate: { position: [x, y, z + sign.lowerEdge], scale: [sign.size, sign.size, sign.size], shapeName: sign.shape },
++    post: {
++      position: [x + travel[0] * UK_POST.behind, y + travel[1] * UK_POST.behind, z - UK_POST.embed],
++      scale: [UK_POST.diameter, UK_POST.diameter, postTop + UK_POST.embed],
++      shapeName: ukPostShapePath(levelName),
++    },
++  };
++}
++
++/** Speed limit in mph for sizing: the mapped or defaulted limit, else 30. */
++export function roadMph(tags = {}) {
++  const m = String(tags.maxspeed ?? '').trim().toLowerCase().split(';')[0].trim().match(/^(\d+)\s*(mph|km\/h|kmh|kph)?$/);
++  if (!m) return FALLBACK_MPH;
++  const v = Number(m[1]);
++  return m[2] === 'mph' || !m[2] ? v : Math.round((v / 1.609344) / 5) * 5;
++}
+diff --git a/tests/trafficCalming.test.mjs b/tests/trafficCalming.test.mjs
+index 31dcd63..afb608e 100644
+--- a/tests/trafficCalming.test.mjs
++++ b/tests/trafficCalming.test.mjs
+@@ -73,3 +73,23 @@ test('a cushion: one pad per lane', () => {
+   assert.equal(modules.length, 4, 'two lanes, two-module pads');
+   assert.ok(modules.some((s) => s.position[1] > 0) && modules.some((s) => s.position[1] < 0), 'one pad in each lane');
+ });
++
++test('requireRoadAhead: a warning sign stands only where the road runs straight back to it', () => {
++  // the street runs straight from x = -200 to 0, then turns north: a hump at x = -10 has only 10 m of straight road behind it
++  const bend = {
++    owner: 2, half: 4, highway: 'residential', tags: {}, continuations: [],
++    nodes: [...Array.from({ length: 51 }, (_, i) => [-200 + i * 4, 0, 0]), ...Array.from({ length: 50 }, (_, i) => [0, 4 + i * 4, 0])],
++  };
++  const at = (x, y, extra) => placeTrafficCalming({
++    features: [node('hump', x, y)], carriageways: [bend], toWorld: (lat, lng) => [lng, lat], heightAt: () => 0, ...extra,
++  });
++  assert.equal(at(-100, 0).signs.length, 2, 'plenty of straight road behind it: both directions as before');
++  assert.equal(at(-100, 0, { requireRoadAhead: true }).signs.length, 2);
++  // a hump 8 m up the northern leg: for northbound traffic the sign would stand 30, 20 or 12 m back, off the road round the bend
++  const plain = at(0, 8);
++  const strict = at(0, 8, { requireRoadAhead: true });
++  assert.equal(plain.signs.length, 2);
++  assert.equal(strict.signs.length, 1, 'the sign that would hang in the air round the bend is left out');
++  assert.equal(strict.skipped.signOffRoad, 1);
++  assert.ok(strict.signs[0].position[1] > 30, 'the one that stands serves the southbound traffic, up the straight leg');
++});
+diff --git a/tests/ukRoadSigns.test.mjs b/tests/ukRoadSigns.test.mjs
+new file mode 100644
+index 0000000..9e2aed5
+--- /dev/null
++++ b/tests/ukRoadSigns.test.mjs
+@@ -0,0 +1,176 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++
++import { buildRoadSignProps } from '../services/roadSigns.js';
++import { placeCurveWarnings } from '../services/curveWarningSigns.js';
++import {
++  ukFaceFor, ukLowerEdgeM, ukSignFor, ukSignObjects, ukSizeM, ukWarningAdvanceM,
++} from '../services/ukRoadSigns.js';
++
++// ~1.1 km box centred on junction J (the world origin), as roadSigns.test.mjs.
++const J = 0.005;
++const M = 1 / 111320;
++const SQ = (0.01 * 111320) / 64;
++const GB = { countryCode: 'GB', leftHandTraffic: true };
++const makeTerrainData = (osmFeatures, roadRules = GB) => ({
++  width: 64, height: 64, minHeight: 0, maxHeight: 50,
++  heightMap: new Float32Array(64 * 64).fill(10),
++  bounds: { north: 0.01, south: 0, west: 0, east: 0.01 },
++  osmFeatures,
++  roadRules,
++});
++const road = (id, tags, coords) => ({ id, type: 'road', tags, geometry: coords.map(([lat, lng]) => ({ lat, lng })) });
++const node = (id, tags, lat, lng) => ({ id, type: 'street_furniture', tags, geometry: [{ lat, lng }] });
++const ukSigns = (features) => buildRoadSignProps(makeTerrainData(features), SQ, { style: 'uk', levelName: 'uk_test' }).props;
++const crossroads = (ns, ew) => [
++  road('ns', ns, [[0.009, J], [J, J], [0.001, J]]),
++  road('ew', ew, [[J, 0.001], [J, J], [J, 0.009]]),
++];
++// Sign faces local -Y: world facing (sin yaw, -cos yaw); the traffic it serves travels (-sin yaw, cos yaw).
++const facing = (sign) => [Math.sin(sign.yaw), -Math.cos(sign.yaw)];
++const mph30 = { highway: 'residential', maxspeed: '30 mph', 'belfast:speed_source': 'tagged' };
++
++test('UK sizes follow the Traffic Signs Manual tables by the road\'s speed limit', () => {
++  assert.equal(ukSizeM('stop', 30), 0.75);
++  assert.equal(ukSizeM('stop', 40), 0.9);
++  assert.equal(ukSizeM('stop', 60), 1.2);
++  assert.equal(ukSizeM('give_way', 30), 0.6);
++  assert.equal(ukSizeM('give_way', 50), 0.9);
++  assert.equal(ukSizeM('no_entry', 30), 0.75);
++  assert.equal(ukSizeM('one_way', 30), 0.45);
++  assert.equal(ukSizeM('one_way', 50), 0.675);
++  assert.equal(ukSizeM('warning', 30), 0.6);
++  assert.equal(ukSizeM('warning', 40), 0.75);
++  assert.equal(ukSizeM('speed', 30), 0.6);
++  assert.equal(ukSizeM('speed', 60), 0.75);
++  assert.equal(ukLowerEdgeM(30), 2.3, 'over a footway');
++  assert.equal(ukLowerEdgeM(40), 2.3);
++  assert.equal(ukLowerEdgeM(50), 1.5);
++  assert.equal(ukWarningAdvanceM(30), 45);
++  assert.equal(ukWarningAdvanceM(50), 110);
++});
++
++test('a kind with no UK face has none: priority road, chevrons, speeds outside 20 to 60 mph', () => {
++  assert.equal(ukFaceFor('priority_road'), null);
++  assert.equal(ukFaceFor('chevronLeft'), null);
++  assert.equal(ukFaceFor('chevronRight'), null);
++  assert.equal(ukFaceFor('speed', 70), null);
++  assert.equal(ukFaceFor('speed', 30), 'speed_30');
++  assert.equal(ukSignFor('chevronLeft', 40, 'uk_test'), null);
++  assert.equal(ukSignFor('windingRight', 40, 'uk_test').face, 'double_bend_right_513');
++  assert.equal(ukSignFor('curveLeft', 40, 'uk_test').shape, '/levels/uk_test/art/uk_signs_cubewood/uk_sign_bend_left_512_cubewood.dae');
++});
++
++test('STOP signs stand on the nearside (left), face their traffic, and are sized for the road', () => {
++  const props = ukSigns([...crossroads(mph30, mph30), node('s', { highway: 'stop', stop: 'all' }, J, J)]);
++  const stops = props.filter((p) => p.kind === 'stop');
++  assert.equal(stops.length, 4);
++  for (const sign of stops) {
++    assert.equal(sign.face, 'stop_601_1');
++    assert.equal(sign.size, 0.75);
++    assert.equal(sign.lowerEdge, 2.3);
++    assert.match(sign.shape, /^\/levels\/uk_test\/art\/uk_signs_cubewood\/uk_sign_stop_601_1_cubewood\.dae$/);
++    const [x, y] = sign.position;
++    const f = facing(sign);
++    assert.ok(f[0] * -x + f[1] * -y < 0, 'faces away from the junction, toward the traffic arriving at it');
++  }
++  const south = stops.find((s) => s.position[1] < -5);
++  assert.ok(south.position[0] < 0, 'northbound traffic keeps left: the sign is on the west kerb');
++  const north = stops.find((s) => s.position[1] > 5);
++  assert.ok(north.position[0] > 0, 'southbound traffic: the east kerb');
++});
++
++test('a minor road meeting a bigger one gets a Give Way sign, never a priority-road sign', () => {
++  const props = ukSigns(crossroads({ highway: 'residential', maxspeed: '30 mph' }, { highway: 'secondary', maxspeed: '30 mph' }));
++  assert.equal(props.filter((s) => s.kind === 'priority_road').length, 0);
++  const gw = props.filter((s) => s.kind === 'give_way');
++  assert.equal(gw.length, 2, 'both residential approaches');
++  assert.ok(gw.every((s) => s.face === 'give_way_602' && s.size === 0.6 && s.provenance === 'derived'));
++  assert.ok(gw.every((s) => Math.abs(facing(s)[0]) < 1e-9 && facing(s)[1] !== 0), 'turned along the minor road');
++});
++
++test('speed limit signs: only mapped limits make them, in mph, from a face the UK has', () => {
++  const ways = (a, b, srcA = 'tagged', srcB = 'tagged') => [
++    road('slow', { highway: 'primary', maxspeed: a, 'belfast:speed_source': srcA }, [[J, 0.001], [J, J]]),
++    road('fast', { highway: 'primary', maxspeed: b, 'belfast:speed_source': srcB }, [[J, J], [J, 0.009]]),
++  ];
++  const mapped = ukSigns(ways('30 mph', '40 mph')).filter((s) => s.kind === 'speed');
++  assert.equal(mapped.length, 2, 'one each way');
++  assert.deepEqual(mapped.map((s) => s.face).sort(), ['speed_30', 'speed_40']);
++  assert.ok(mapped.every((s) => s.size === 0.6), '600 mm at these approach speeds');
++  assert.equal(ukSigns(ways('30 mph', '40 mph', 'tagged', 'default')).filter((s) => s.kind === 'speed').length, 0, 'a defaulted limit is no evidence');
++  assert.equal(ukSigns(ways('30 mph', '40 mph', 'inherited', 'tagged')).filter((s) => s.kind === 'speed').length, 0, 'nor an inherited one');
++  assert.equal(ukSigns(ways('30 mph', '70 mph')).filter((s) => s.kind === 'speed').length, 1, 'no 70 mph roundel: only the 30');
++  assert.equal(ukSigns(ways('50', '80')).filter((s) => s.kind === 'speed').length, 0, 'km/h limits make no UK sign');
++  assert.equal(ukSigns(ways('30 mph', '30 mph')).filter((s) => s.kind === 'speed').length, 0, 'no change, no sign');
++});
++
++test('one-way and no-entry signs use diagrams 652 and 616', () => {
++  const tags = { highway: 'residential', maxspeed: '30 mph' };
++  const features = [
++    road('main', { highway: 'secondary', maxspeed: '30 mph' }, [[J, 0.001], [J, J], [J, 0.009]]),
++    road('one', { ...tags, oneway: 'yes' }, [[J, J], [J - 0.001, J], [0.002, J], [0.001, J]]),
++    road('main2', { highway: 'secondary', maxspeed: '30 mph' }, [[0.001, 0.001], [0.001, J], [0.001, 0.009]]),
++  ];
++  const props = ukSigns(features);
++  const one = props.filter((s) => s.kind === 'one_way');
++  const noEntry = props.filter((s) => s.kind === 'no_entry');
++  assert.equal(one.length, 1);
++  assert.equal(noEntry.length, 1);
++  assert.equal(one[0].face, 'one_way_652');
++  assert.equal(one[0].size, 0.45);
++  assert.equal(noEntry[0].face, 'no_entry_616');
++  assert.equal(noEntry[0].size, 0.75);
++});
++
++test('a roundabout entry: Give Way at the line, the roundabout warning (diagram 510) well before it on another post', () => {
++  const r = 30 * M;
++  const ring = road('ring', { highway: 'primary', junction: 'roundabout', maxspeed: '30 mph' },
++    [[J + r, J], [J, J + r], [J - r, J], [J, J - r], [J + r, J]]);
++  const props = ukSigns([ring, road('in', { highway: 'secondary', maxspeed: '30 mph' }, [[0.009, J], [J + r, J]])]);
++  const gw = props.filter((s) => s.kind === 'give_way');
++  const warn = props.filter((s) => s.kind === 'roundabout');
++  assert.equal(gw.length, 1);
++  assert.equal(warn.length, 1);
++  assert.equal(warn[0].face, 'roundabout_510');
++  assert.equal(warn[0].size, 0.6);
++  // the entry arm runs north from the ring: the further north, the further from the roundabout
++  assert.ok(warn[0].position[1] - gw[0].position[1] >= 30, `the warning is 45 m back, the Give Way at the line: ${warn[0].position[1]} against ${gw[0].position[1]}`);
++  assert.ok(Math.abs(facing(warn[0])[1] - 1) < 1e-9, 'facing north, to the traffic coming south');
++});
++
++test('UK curve warnings stand where TSM 4 puts them (45 m at 30 mph) and carry the road speed', () => {
++  // a straight run then a left arc of 50 m radius, heading east
++  const pts = [];
++  let x = 0; let y = 0; let h = 0;
++  for (let s = 0; s < 150; s += 2) { pts.push([x, y, 0]); x += 2; }
++  for (let i = 0; i < 40; i++) { pts.push([x, y, 0]); x += 2 * Math.cos(h); y += 2 * Math.sin(h); h += 2 / 50; }
++  for (let s = 0; s < 100; s += 2) { pts.push([x, y, 0]); x += 2 * Math.cos(h); y += 2 * Math.sin(h); }
++  const at = (maxspeed, style = 'uk') => placeCurveWarnings({
++    carriageways: [{ owner: 1, half: 3.5, highway: 'tertiary', tags: { highway: 'tertiary', maxspeed, 'belfast:speed_source': 'tagged' }, nodes: pts }],
++    heightAt: () => 0, style, leftHandTraffic: true,
++  });
++  const east = (res) => res.props.find((p) => p.kind === 'curveLeft' && Math.abs(p.yaw + Math.PI / 2) < 1e-6);
++  const slow = east(at('30 mph'));
++  const fast = east(at('50 mph'));
++  assert.ok(slow && fast, 'a bend warning for traffic going east');
++  assert.equal(slow.mph, 30);
++  assert.equal(fast.mph, 50);
++  assert.ok(slow.position[0] > fast.position[0] + 50, `30 mph: ${slow.position[0]} (45 m before the curve), 50 mph: ${fast.position[0]} (110 m)`);
++  assert.ok(slow.position[1] > 0, `the nearside of an eastbound road keeping left is the north: ${slow.position[1]}`);
++  const old = east(at('30 mph', 'white'));
++  assert.ok(Math.abs(old.position[0] - 100) < 7, 'the other countries keep their 50 m');
++});
++
++test('a sign plate and its post: the plate raised to its lower edge, the post behind it', () => {
++  const sign = { kind: 'stop', face: 'stop_601_1', shape: '/levels/uk_test/art/uk_signs_cubewood/uk_sign_stop_601_1_cubewood.dae', size: 0.75, hn: 1, lowerEdge: 2.3, position: [10, 20, 5], yaw: 0 };
++  const { plate, post } = ukSignObjects(sign, 'uk_test');
++  assert.deepEqual(plate.position, [10, 20, 7.3]);
++  assert.deepEqual(plate.scale, [0.75, 0.75, 0.75]);
++  // yaw 0: the face looks along -Y, the traffic travels +Y, the post stands 0.06 m further along +Y
++  assert.ok(Math.abs(post.position[1] - 20.06) < 1e-9 && post.position[0] === 10);
++  assert.ok(Math.abs(post.position[2] - 4.7) < 1e-9, 'sunk 0.3 m');
++  assert.equal(post.scale[0], 0.076);
++  assert.ok(Math.abs(post.scale[2] - (2.3 + 0.75 - 0.05 + 0.3)) < 1e-9, 'up to just under the top of the sign');
++  assert.equal(post.shapeName, '/levels/uk_test/art/uk_signs_cubewood/uk_sign_post_cubewood.dae');
++});

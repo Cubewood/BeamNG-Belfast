@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "licence": "Crown copyright. The Department for Transport allows traffic sign images to be reproduced free of charge, without seeking permission, accurately and not in a misleading context, with a statement that they are Crown copyright (fuller conditions: Open Government Licence).",
+ "attribution_text": "Traffic sign images (c) Crown copyright, Department for Transport, reproduced from https://www.gov.uk/guidance/traffic-sign-images",
+ "source": "Road traffic sign images for reproduction (Department for Transport)",
+ "page": "https://www.gov.uk/guidance/traffic-sign-images",
+ "terms": "Traffic signs are Crown copyright. They may be reproduced free of charge and without seeking permission, accurately and not in a misleading context (for example not on roadside billboards where they could mislead drivers), with a statement that the images are Crown copyright. Fuller conditions: Open Government Licence.",
+ "recipe": 1,
+ "note": "The pictures are downloaded by pipeline/uk_signs.py fetch into H:\\BelfastData\\signs\\dl\\ and turned into textures at build time; no picture is committed. Faces and sizes: rules/uk_signs.yaml.",
+ "files": {
+  "regulatory": {
+   "file": "regulatory-signs-jpg.zip",
+   "url": "https://assets.publishing.service.gov.uk/media/5a7e23d9e5274a2e8ab4617d/regulatory-signs-jpg.zip",
+   "sha256": "a6dbdb008b7c7e38e9f50ea3429a0fae8f1c4fed3ea1ff78898a786bd026214f"
+  },
+  "speed": {
+   "file": "speed-limit-signs-jpg.zip",
+   "url": "https://assets.publishing.service.gov.uk/media/5a7b6b6240f0b6425d59306b/speed-limit-signs-jpg.zip",
+   "sha256": "281d6c5ea7d84273d763111a936c97792be66f87189a8fd241afdbe3023cdaaa"
+  },
+  "warning": {
+   "file": "warning-signs-jpg.zip",
+   "url": "https://assets.publishing.service.gov.uk/media/5a7ef66e40f0b62305b8445e/warning-signs-jpg.zip",
+   "sha256": "5ad472a48a5f861a8fec852fd3d5e6f30c7c3553a68d5be68b6f920ac73d2f48"
+  },
+  "calming": {
+   "file": "traffic-calming-jpg.zip",
+   "url": "https://assets.publishing.service.gov.uk/media/5a79ffee40f0b66a2fbff2ab/traffic-calming-jpg.zip",
+   "sha256": "663bf4ad6d4b3636c4b408819502b4115ce074fe128f88567065488a35a0bd28"
+  }
+ }
+}
