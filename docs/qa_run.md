@@ -14,7 +14,7 @@
 | G3 | `qa/drive_suite.py run --gate` (starts and stops its own game) | G3 |
 | sweep | `qa/junction_sweep.py run` | none (frames for G4) |
 | G4 | `qa/image_judge.py --manifest <sweep>` (local Qwen; the game is closed by now) | G4: no findings (the review queue is not counted) |
-| regress | `qa/regress.py compare` (T-310): this run's metrics against `qa/accepted/<level>.json` at the ref; verdict `pass`, `blocked` or `not-run` goes into `summary.json` (`regression`), `<run>egression.json` and `DIGEST.md`. Exit code of the run is unchanged | regression gate |
+| regress | `qa/regress.py compare` (T-310): this run's metrics against `qa/accepted/<level>.json` at the ref; verdict `pass`, `blocked` or `not-run` goes into `summary.json` (`regression`), `<run>\regression.json` and `DIGEST.md`. Exit code of the run is unchanged | regression gate |
 | digest | `qa/digest.py` over the static, probe, drive and sweep folders, cards into `<run>\issues` (seeded with the ref's committed cards), `DIGEST.md` into `<run>\digest` | none |
 | cleanup | always: `gamectl stop` if a game state file exists, `vlm.py unload`, stop the LM Studio server only if it was down before the run, remove the lock, then the leftovers check | none |
 
@@ -66,9 +66,9 @@ The run ends by printing a short block: run folder, ref, G0 to G4, the installed
 - Exit codes of `regress.py`: 0 pass, 10 blocked, 2 not-run (no accepted file or nothing comparable), 1 error.
 
 ```powershell
-uv run --no-project --python 3.12 python qaegress.py compare --run H:\BelfastData\qa_rununs\<stamp>    # check a finished run
-uv run --no-project --python 3.12 python qaegress.py show --run <run folder>                             # print its metrics
-uv run --no-project --python 3.12 python qaegress.py accept --run <run folder>                          # make it the accepted run
+uv run --no-project --python 3.12 python qa\regress.py compare --run H:\BelfastData\qa_run\runs\<stamp>    # check a finished run
+uv run --no-project --python 3.12 python qa\regress.py show --run <run folder>                             # print its metrics
+uv run --no-project --python 3.12 python qa\regress.py accept --run <run folder>                          # make it the accepted run
 ```
 
 `accept` is a deliberate step, taken when a run is a release candidate worth keeping as the new bar (commit the changed JSON). It refuses a run that did not measure G0 to G4 (`--allow-partial`) and a run worse than the current accepted one (`--force`, for example after adding routes on purpose). Seeded from run `2026-12-09_210550` (t406i build). Tests: `tests/qa/test_regress.py` plants one regression at a time and asserts each is blocked.
