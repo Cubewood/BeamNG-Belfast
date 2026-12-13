@@ -1,0 +1,299 @@
+# UK road signs for the Belfast map (T-409).
+#
+# One entry per sign face the map can show, the size and mounting rules, and where each face's picture comes
+# from. Read by pipeline/uk_signs.py (draws the level's sign shapes, textures and materials) and mirrored in
+# MapNG patch 0018 (services/ukRoadSigns.js); tests/rules/test_uk_signs.py checks the two agree.
+#
+# Diagram numbers are the GB TSRGD 2016 numbers (they are also the numbers in the DfT's picture file names).
+# `diagram_ni` is the number in the Traffic Signs Regulations (Northern Ireland) 1997 where that is known to
+# differ. It is `unverified` where the NI Regulations (an image-only scan) were not read for that sign: the
+# Traffic Signs Manual chapter 3 Appendix B lists no NI difference in these signs' diagrams or sizes, but it
+# does not say so for diagram numbers either.
+#
+# Lengths are millimetres unless the key ends in _m. `size_dimension` says which measure of the sign the size
+# in the Traffic Signs Manual is: `diameter` (circles), `width` (STOP: across flats; GIVE WAY: the side),
+# `height` (warning triangles and the one-way sign, as the manual's tables say).
+
+meta:
+  version: 1
+  task: T-409
+  date: 2026-12-13
+  scope: Faces for the sign kinds MapNG places on the Belfast slice. A kind with no UK face here is not placed.
+
+sources:
+  dft_images:
+    title: Road traffic sign images for reproduction (Department for Transport)
+    url: https://www.gov.uk/guidance/traffic-sign-images
+    terms: >-
+      Traffic signs are Crown copyright. They may be reproduced free of charge and without seeking permission,
+      accurately and not in a misleading context (for example not on roadside billboards where they could mislead
+      drivers), with a statement that the images are Crown copyright. Fuller conditions: Open Government Licence.
+    credit: "Traffic sign images (c) Crown copyright, Department for Transport, reproduced from https://www.gov.uk/guidance/traffic-sign-images"
+  tsm3:
+    title: Traffic Signs Manual Chapter 3, Regulatory Signs (2019); joint DfT and Department for Infrastructure (Northern Ireland)
+    url: https://assets.publishing.service.gov.uk/media/5c78f895e5274a0ebfec719b/traffic-signs-manual-chapter-03.pdf
+  tsm4:
+    title: Traffic Signs Manual Chapter 4, Warning Signs
+    url: https://assets.publishing.service.gov.uk/media/5c41d683ed915d38b0437c2d/traffic-signs-manual-chapter-4.pdf
+  tsrgd2016:
+    title: The Traffic Signs Regulations and General Directions 2016, SI 2016/362
+    url: https://www.legislation.gov.uk/uksi/2016/362/made
+  ni1997:
+    title: The Traffic Signs Regulations (Northern Ireland) 1997, SR 1997/386
+    url: https://www.legislation.gov.uk/nisr/1997/386/pdfs/nisr_19970386_en.pdf
+
+# The picture archives, downloaded by `pipeline/uk_signs.py fetch` into H:\BelfastData\signs\dl\ and checked
+# against these hashes. Only gov.uk hosts are ever contacted. Nothing from here is committed.
+archives:
+  regulatory:
+    file: regulatory-signs-jpg.zip
+    url: https://assets.publishing.service.gov.uk/media/5a7e23d9e5274a2e8ab4617d/regulatory-signs-jpg.zip
+    sha256: a6dbdb008b7c7e38e9f50ea3429a0fae8f1c4fed3ea1ff78898a786bd026214f
+  speed:
+    file: speed-limit-signs-jpg.zip
+    url: https://assets.publishing.service.gov.uk/media/5a7b6b6240f0b6425d59306b/speed-limit-signs-jpg.zip
+    sha256: 281d6c5ea7d84273d763111a936c97792be66f87189a8fd241afdbe3023cdaaa
+  warning:
+    file: warning-signs-jpg.zip
+    url: https://assets.publishing.service.gov.uk/media/5a7ef66e40f0b62305b8445e/warning-signs-jpg.zip
+    sha256: 5ad472a48a5f861a8fec852fd3d5e6f30c7c3553a68d5be68b6f920ac73d2f48
+  calming:
+    file: traffic-calming-jpg.zip
+    url: https://assets.publishing.service.gov.uk/media/5a79ffee40f0b66a2fbff2ab/traffic-calming-jpg.zip
+    sha256: 663bf4ad6d4b3636c4b408819502b4115ce074fe128f88567065488a35a0bd28
+
+# How a sign is sized. `bands` are [up to this speed in mph, size in mm]; the speed is the speed limit of the
+# road the sign serves, used for the manual's "85th percentile speed of private cars".
+sizes:
+  stop:
+    size_dimension: width
+    bands: [[30, 750], [40, 900], [50, 1200], [999, 1200]]
+    source: {doc: tsm3, ref: "Table 2-2 (2.4.1); the larger, unbracketed size"}
+  give_way:
+    size_dimension: width
+    bands: [[30, 600], [40, 750], [50, 900], [60, 1200], [999, 1200]]
+    source: {doc: tsm3, ref: "Table 3-1 (3.4.1); the larger, unbracketed size. Table 3-1 does not say whether the size is the width or the side of the triangle; taken as the width (an equilateral triangle, so both)"}
+  no_entry:
+    size_dimension: diameter
+    bands: [[20, 600], [40, 750], [50, 900], [999, 1200]]
+    source: {doc: tsm3, ref: "Appendix A Table A-1, diagram 616 (the unbracketed sizes: 600, 750, 750, 900, 1200, 1200 by speed band)"}
+  one_way:
+    size_dimension: height
+    bands: [[40, 450], [999, 675]]
+    source: {doc: tsm3, ref: "Appendix A Table A-1, diagram 652 (height 450 up to 40 mph, 675 above)"}
+  warning:
+    size_dimension: height
+    bands: [[30, 600], [40, 750], [50, 900], [60, 1200], [999, 1200]]
+    source: {doc: tsm4, ref: "Appendix A Table A-1, height of triangular warning signs; the larger, unbracketed size"}
+  speed:
+    size_dimension: diameter
+    bands: [[50, 600], [60, 750], [999, 900]]
+    source: {doc: tsm3, ref: "Table 8-1 (single carriageway terminal signs) and Table 8-2 (junction terminal signs); the speed is the higher limit on the approach, 600 up to 50 mph, 750 at 60. The 450 and 300 sizes are not used"}
+
+# Mounting. Posts stand beside the carriageway on the nearside (the left, for traffic that drives on the left),
+# the face turned to meet the traffic it serves. `lower_edge_m` is the height of the sign's lower edge above the
+# ground beside the post.
+mounting:
+  post_diameter_m: 0.076
+  post_embed_m: 0.3
+  lower_edge_m:
+    built_up: 2.3        # speed limit 40 mph or under: above a footway, headroom 2300 mm recommended (2100 minimum)
+    open_road: 1.5       # above 40 mph: speed limit signs 1500 mm at least where spray soils them
+  built_up_max_mph: 40
+  source:
+    doc: tsm3
+    ref: "1.9.1 (normal 900 to 1500 mm to the lower edge, 2300 mm headroom recommended over footways, 2100 mm minimum) and 8.17.4 (speed limit signs not lower than 1500 mm, 2300 mm over footways). 2300 mm is used for roads of 40 mph or under because they have footways; 1500 mm elsewhere"
+  siting_notes: >-
+    The sideways offset and the distance back from a junction are MapNG's own (services/roadSigns.js): the sign
+    stands 1.5 m beyond the lane edge. TSM 3 gives 1.5 m before the Stop or Give Way line (2.4.2, 3.4.2) and
+    no more than 6 m (STOP) or 12 m (GIVE WAY); MapNG's approach points are at the stop line itself.
+
+# The faces. `image` names the picture in its archive; `design_aspect` is height / width of the sign (the
+# picture is cropped to its non-white box, which must match within 4 %). `shape` is the outline the plate is cut to.
+faces:
+  stop_601_1:
+    kind: stop
+    shape: octagon
+    diagram_gb: "601.1"
+    diagram_ni: unverified
+    meaning: STOP, and give way to traffic on the major road
+    image: {archive: regulatory, member: "601.1.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 9 Part 2 item 1, diagram 601.1"}, {doc: tsm3, ref: "chapter 2"}]
+  give_way_602:
+    kind: give_way
+    shape: triangle_down
+    diagram_gb: "602"
+    diagram_ni: unverified
+    meaning: GIVE WAY
+    image: {archive: regulatory, member: "602.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 9 Part 2 item 2, diagram 602"}, {doc: tsm3, ref: "chapter 3"}]
+  no_entry_616:
+    kind: no_entry
+    shape: circle
+    diagram_gb: "616"
+    diagram_ni: unverified
+    meaning: No entry for vehicular traffic
+    image: {archive: regulatory, member: "616.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 3 Part 2 item 10, diagram 616"}]
+  one_way_652:
+    kind: one_way
+    shape: rect
+    diagram_gb: "652"
+    diagram_ni: unverified
+    meaning: One-way traffic, ahead
+    image: {archive: regulatory, member: "652.jpg"}
+    design_aspect: 1.5
+    texture: [256, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 9 Part 4 item 5, diagram 652"}]
+  roundabout_510:
+    kind: roundabout
+    shape: triangle_up
+    diagram_gb: "510"
+    diagram_ni: unverified
+    meaning: Roundabout ahead (three arrows, clockwise)
+    image: {archive: warning, member: "510.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 7, diagram 510"}, {doc: tsm4, ref: "2.4"}]
+  speed_20:
+    kind: speed
+    value: 20
+    shape: circle
+    diagram_gb: "670"
+    diagram_ni: unverified
+    meaning: 20 mph maximum speed limit
+    image: {archive: speed, member: "670V20.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 10 Part 2 item 1, diagram 670"}, {doc: tsm3, ref: "chapter 8"}]
+  speed_30:
+    kind: speed
+    value: 30
+    shape: circle
+    diagram_gb: "670"
+    diagram_ni: unverified
+    meaning: 30 mph maximum speed limit
+    image: {archive: speed, member: "670V30.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 10 Part 2 item 1, diagram 670"}, {doc: tsm3, ref: "chapter 8"}]
+  speed_40:
+    kind: speed
+    value: 40
+    shape: circle
+    diagram_gb: "670"
+    diagram_ni: unverified
+    meaning: 40 mph maximum speed limit
+    image: {archive: speed, member: "670.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 10 Part 2 item 1, diagram 670"}, {doc: tsm3, ref: "chapter 8"}]
+  speed_50:
+    kind: speed
+    value: 50
+    shape: circle
+    diagram_gb: "670"
+    diagram_ni: unverified
+    meaning: 50 mph maximum speed limit
+    image: {archive: speed, member: "670V50.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 10 Part 2 item 1, diagram 670"}, {doc: tsm3, ref: "chapter 8"}]
+  speed_60:
+    kind: speed
+    value: 60
+    shape: circle
+    diagram_gb: "670"
+    diagram_ni: unverified
+    meaning: 60 mph maximum speed limit
+    image: {archive: speed, member: "670V60.jpg"}
+    design_aspect: 1.0
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 10 Part 2 item 1, diagram 670"}, {doc: tsm3, ref: "chapter 8"}]
+  bend_right_512:
+    kind: curve
+    shape: triangle_up
+    diagram_gb: "512"
+    diagram_ni: unverified
+    meaning: Bend ahead to the right
+    image: {archive: warning, member: "512.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 8, diagram 512"}, {doc: tsm4, ref: "chapter 3"}]
+  bend_left_512:
+    kind: curve
+    shape: triangle_up
+    diagram_gb: "512 (left-hand variant)"
+    diagram_ni: unverified
+    meaning: Bend ahead to the left
+    image: {archive: warning, member: "512L.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 8, diagram 512 reversed"}, {doc: tsm4, ref: "chapter 3"}]
+  double_bend_left_513:
+    kind: curve
+    shape: triangle_up
+    diagram_gb: "513"
+    diagram_ni: unverified
+    meaning: Double bend or series of bends ahead, first to the left
+    image: {archive: warning, member: "513.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 9, diagram 513"}, {doc: tsm4, ref: "chapter 3"}]
+  double_bend_right_513:
+    kind: curve
+    shape: triangle_up
+    diagram_gb: "513 (right-hand variant)"
+    diagram_ni: unverified
+    meaning: Double bend or series of bends ahead, first to the right
+    image: {archive: warning, member: "513R.jpg"}
+    design_aspect: 0.866
+    texture: [512, 512]
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 9, diagram 513 reversed"}, {doc: tsm4, ref: "chapter 3"}]
+  road_humps_557_1:
+    kind: bump
+    diagram_gb: "557.1 with the plate 'Humps for 1/2 mile' (557.2)"
+    diagram_ni: unverified
+    meaning: Road humps ahead (the triangle over its plate, which TSM 4 12.1.1 says must always accompany it)
+    stack_gap: 0.05
+    parts:
+      - image: {archive: calming, member: "557.1.jpg"}
+        shape: triangle_up
+        design_aspect: 0.866
+        texture: [512, 512]
+        width: 1.0
+      - image: {archive: calming, member: "557.2.jpg"}
+        shape: rect
+        design_aspect: 0.473
+        texture: [512, 256]
+        width: 1.0
+    sources: [{doc: tsrgd2016, ref: "Schedule 2 Part 2 item 43, diagram 557.1 with a plate"}, {doc: tsm4, ref: "12.1.1 (S2-2-43)"}]
+
+# What each kind MapNG can place becomes. A kind (or a variant) with no entry is left out of the level.
+map:
+  stop: stop_601_1
+  give_way: give_way_602
+  no_entry: no_entry_616
+  one_way: one_way_652
+  roundabout: roundabout_510
+  bump: road_humps_557_1
+  speed: {20: speed_20, 30: speed_30, 40: speed_40, 50: speed_50, 60: speed_60}
+  curveLeft: bend_left_512
+  curveRight: bend_right_512
+  reverseLeft: double_bend_left_513
+  reverseRight: double_bend_right_513
+  windingLeft: double_bend_left_513
+  windingRight: double_bend_right_513
+
+# Kinds MapNG's other countries use that the UK has no sign for in the DfT's picture set; never placed here.
+dropped:
+  priority_road: The UK has no priority-road sign (that is a Vienna-convention sign).
+  chevronLeft: The UK chevron board (diagram 515) is not among the DfT's published images, so no accurate face exists here.
+  chevronRight: As chevronLeft.
+  speed_70_and_over: A 70 mph limit is shown by the national speed limit sign (diagram 671), not a numbered roundel; not mapped.

@@ -24,6 +24,8 @@ What the wrapper enforces (docs/spikes/mapng.md section 6; details in docs/mapng
   * a finished zip must say roadRules.rightHandDrive == true and region == "europe", else exit 4;
   * a traffic light with no sequence (MapNG gives one only to clusters with two axes) gets a one-phase sequence,
     else it stays red for ever (pipeline/signals_fix.py, T-407);
+  * when its signs use our UK sign shapes (uk_sign_*_cubewood, placed by the belfast patch 0018), their shapes, the DfT
+    pictures cut into textures and the materials (pipeline/uk_signs.py) are added under levels/<level>/art/uk_signs_cubewood/;
   * when its DecalRoads use our UK marking materials (uk_*_cubewood, painted by the belfast patch 0004),
     the materials and textures (pipeline/uk_decals.py) are added under levels/<level>/art/uk_markings_cubewood/.
 
@@ -399,6 +401,87 @@ def add_uk_markings(zip_path: Path, build_dir: Path, builder=build_uk_markings) 
     return {"materials": used, "files": len(files)}
 
 
+# ---------------------------------------------------------------- UK road signs (T-409)
+
+UK_SIGNS_SCRIPT = REPO_ROOT / "pipeline" / "uk_signs.py"
+UK_SIGN_FOLDER = "uk_signs_cubewood"
+UK_SIGN_SHAPE_RE = re.compile(r"^/levels/([^/]+)/art/uk_signs_cubewood/([A-Za-z0-9_]+\.dae)$")
+
+
+def uk_sign_shapes(zip_path: Path) -> dict[str, int]:
+    """{shape file name: number of TSStatics} for every UK sign shape the level's items use (plates and posts)."""
+    counts: dict[str, int] = {}
+    with zipfile.ZipFile(zip_path) as z:
+        for name in z.namelist():
+            if not name.endswith("items.level.json"):
+                continue
+            for line in z.read(name).decode("utf-8").splitlines():
+                if "uk_signs_cubewood" not in line:
+                    continue
+                m = UK_SIGN_SHAPE_RE.match(str(json.loads(line).get("shapeName", "")))
+                if m:
+                    counts[m.group(2)] = counts.get(m.group(2), 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def build_uk_signs(level: str, build_dir: Path) -> Path:
+    """Cut the DfT sign pictures into the level's sign shapes, textures and materials (pipeline/uk_signs.py, in its own
+    uv environment because it needs numpy, pillow and pyyaml). The pictures must already be in H:/BelfastData/signs/dl
+    (`uk_signs.py fetch`): an export contacts no host. Returns <build_dir>/uk_signs_cubewood."""
+    uv = shutil.which("uv")
+    if not uv:
+        raise GuardError("uv not found on PATH: cannot make the UK sign shapes (pipeline/uk_signs.py)", EXIT_ERROR)
+    if (build_dir / UK_SIGN_FOLDER).exists():
+        shutil.rmtree(build_dir / UK_SIGN_FOLDER)
+    cmd = [uv, "run", "--no-project", "--python", "3.12", "--with", "pillow", "--with", "numpy", "--with", "pyyaml",
+           "python", str(UK_SIGNS_SCRIPT), "build", "--out", str(build_dir), "--level", level]
+    r = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True)
+    if r.returncode != 0:
+        raise GuardError(f"pipeline/uk_signs.py failed ({r.returncode}): {r.stderr.strip()[-400:]}", EXIT_ERROR)
+    return build_dir / UK_SIGN_FOLDER
+
+
+def add_uk_signs(zip_path: Path, build_dir: Path, builder=build_uk_signs) -> dict | None:
+    """Ship our UK sign shapes in the level when its signs use them (the belfast MapNG patch places uk_sign_*_cubewood
+    shapes on UK roads; the pictures are the DfT's, Crown copyright, see data/sources/dft_traffic_signs.json).
+
+    Adds levels/<level>/art/uk_signs_cubewood/ (shapes, textures, main.materials.json) to the zip in place. Fails
+    (exit 1) when a used shape is not in the folder, a shape's material is not in the materials file or a texture is
+    missing. Returns None for a level without UK signs, else {"shapes": {name: count}, "files": n}.
+    """
+    used = uk_sign_shapes(zip_path)
+    if not used:
+        return None
+    level = read_level_info(zip_path)[0].split("/")[1]
+    folder = builder(level, require_under_data(build_dir, "UK sign build folder"))
+    missing = sorted(n for n in used if not (folder / n).is_file())
+    if missing:
+        raise GuardError(f"{zip_path}: signs use UK sign shapes that pipeline/uk_signs.py does not make: {missing}", EXIT_ERROR)
+    mats = json.loads((folder / "main.materials.json").read_text(encoding="utf-8"))
+    prefix = f"levels/{level}/art/{UK_SIGN_FOLDER}/"
+    for n in used:
+        text = (folder / n).read_text(encoding="utf-8")
+        for mat in re.findall(r'<material id="[^"]+" name="([^"]+)"', text):
+            if mat not in mats:
+                raise GuardError(f"shape {n}: material {mat} is not in {folder / 'main.materials.json'}", EXIT_ERROR)
+    for mat in mats.values():
+        for stage in mat.get("Stages", []):
+            for path in stage.values():
+                if isinstance(path, str) and path.endswith(".png"):
+                    if not path.startswith("/" + prefix) or not (folder / path[len(prefix) + 1:]).is_file():
+                        raise GuardError(f"material {mat.get('name')}: texture {path} is not in {folder}", EXIT_ERROR)
+    files = sorted(p for p in folder.iterdir() if p.is_file())
+    tmp = zip_path.with_name(zip_path.name + ".tmp")
+    with zipfile.ZipFile(zip_path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
+        for item in zin.infolist():
+            if not item.filename.startswith(prefix):  # replace any earlier copy
+                zout.writestr(item, zin.read(item.filename))
+        for p in files:
+            zout.write(p, prefix + p.name)
+    os.replace(tmp, zip_path)
+    return {"shapes": used, "files": len(files)}
+
+
 def fix_signals(zip_path: Path) -> dict | None:
     """T-407: give every traffic light that has no sequence one (pipeline/signals_fix.py). MapNG makes a sequence only
     for a cluster with two axes or a protected turn, so a one-axis cluster is a light that stays red for ever in the
@@ -580,6 +663,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     uk = add_uk_markings(zip_path, out_dir / "uk_markings_build")
     if uk:
         print(f"UK marking materials shipped: {uk['files']} files, DecalRoads per material {json.dumps(uk['materials'])}")
+    ukspec = add_uk_signs(zip_path, out_dir / "uk_signs_build")
+    if ukspec:
+        print(f"UK sign shapes shipped: {ukspec['files']} files, objects per shape {json.dumps(ukspec['shapes'])}")
     sig = fix_signals(zip_path)
     if sig:
         print(f"traffic signals: {sig['lights_fixed']} lights with no sequence given one ({sig['sequences_added']} sequences added)")
@@ -593,7 +679,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         "zip": str(zip_path), "bytes": zip_path.stat().st_size, "mapng_commit": commit,
         "mapng_pin": PINNED_COMMIT, "mapng_patches": patches,
         "driving_side": found, "hosts": hosts, "base": "none", "trees": bool(args.trees), "dem": dem,
-        "stubs": stubs, "uk_markings": uk, "signals": sig,
+        "stubs": stubs, "uk_markings": uk, "uk_signs": ukspec, "signals": sig,
     }
     (out_dir / f"{level}.export.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(f"driving-side check PASSED: {found}")

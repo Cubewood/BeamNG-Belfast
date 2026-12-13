@@ -23,6 +23,7 @@ from .game_index import DEFAULT_GAME, DEFAULT_INDEX, GameIndex, ensure_index
 from .geometry import finding
 from .junctions import check_junctions
 from .level import load_level
+from .signs import check_sign_facing
 from .widths import check_road_widths
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +32,7 @@ DEFAULT_OUT = Path(r"H:\BelfastData\qa\static")
 DEFAULT_BUDGET = ROOT / "config" / "static_budget.json"
 DEFAULT_MAPNG = ROOT / "third_party" / "mapng"
 FALLBACK_MAPNG = Path(r"H:\Claude\BeamNGBelfast\third_party\mapng")
-ALL_CHECKS = ("lint", "roads", "connection", "oneway", "height", "budget", "buildings", "steps", "kerbs", "speed", "signals", "roundabouts", "junctions", "widths", "assets")
+ALL_CHECKS = ("lint", "roads", "connection", "oneway", "height", "budget", "buildings", "steps", "kerbs", "speed", "signals", "roundabouts", "junctions", "widths", "signs", "assets")
 
 
 def run_mapng_lint(zip_path: Path, index_path: Path | None, mapng_dir: Path | None, out_json: Path) -> list[dict]:
@@ -141,6 +142,12 @@ def run_checks(zip_path: Path, osm_path: Path | None, *, only=ALL_CHECKS, overri
         info["widths"] = winfo
         return f
     findings += step("widths", widths)
+
+    def signs():
+        f, sinfo = check_sign_facing(level, c)
+        info["signs"] = sinfo
+        return f
+    findings += step("signs", signs)
 
     def assets():
         if index_path is None:

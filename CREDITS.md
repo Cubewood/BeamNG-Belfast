@@ -17,6 +17,10 @@ Every data source used by the project, with the attribution it requires. Generat
 
 - Contains public sector information licensed under the Open Government Licence v3.0. Source: Department for Infrastructure (DfI), via OpenData NI.
 
+### dft_traffic_signs
+
+- Traffic sign images (c) Crown copyright, Department for Transport, reproduced from https://www.gov.uk/guidance/traffic-sign-images
+
 ### elevation
 
 - Belfast City LIDAR is provided by the Department for Infrastructure (Rivers) with the permission of the copyright owner, Cyient Europe Limited, and licensed under the Open Government Licence v3.0
