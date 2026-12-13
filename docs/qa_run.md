@@ -1,6 +1,6 @@
 # QA run (T-309)
 
-`qa/run_qa.ps1` runs the whole QA chain without an LLM session: build, G0 to G4, digest, clean shutdown. It is started by hand or with `/qa` (in the background from a Claude session); nothing schedules it and it can run at any hour. It needs no console input. Settings are in `config/qa_run.json`.
+`qa/run_qa.ps1` runs the whole QA chain without an LLM session: build, G0 to G4, regression gate, digest, clean shutdown. It is started by hand or with `/qa` (in the background from a Claude session); nothing schedules it and it can run at any hour. It needs no console input. Settings are in `config/qa_run.json`.
 
 ## What runs
 
@@ -14,6 +14,7 @@
 | G3 | `qa/drive_suite.py run --gate` (starts and stops its own game) | G3 |
 | sweep | `qa/junction_sweep.py run` | none (frames for G4) |
 | G4 | `qa/image_judge.py --manifest <sweep>` (local Qwen; the game is closed by now) | G4: no findings (the review queue is not counted) |
+| regress | `qa/regress.py compare` (T-310): this run's metrics against `qa/accepted/<level>.json` at the ref; verdict `pass`, `blocked` or `not-run` goes into `summary.json` (`regression`), `<run>\regression.json` and `DIGEST.md`. Exit code of the run is unchanged | regression gate |
 | digest | `qa/digest.py` over the static, probe, drive and sweep folders, cards into `<run>\issues` (seeded with the ref's committed cards), `DIGEST.md` into `<run>\digest` | none |
 | cleanup | always: `gamectl stop` if a game state file exists, `vlm.py unload`, stop the LM Studio server only if it was down before the run, remove the lock, then the leftovers check | none |
 
@@ -50,9 +51,27 @@ The run ends by printing a short block: run folder, ref, G0 to G4, the installed
 
 - `gates`: `G0` to `G4`, each `{result: pass | fail | not-run, reason}`. `not-run` always says why (build failed, level did not load, overall timeout, not selected).
 - `stages`: per stage `started`, `ended`, `seconds`, `exit_code`, `result` (`ok`, `error`, `timeout`, `skipped`, `not-selected`), `reason`, `outputs` (paths) and `commands` (each command's exit code and seconds). A gate that fails is still stage result `ok`.
+- `regression`: `{result: pass | blocked | not-run, reason, file}`. `blocked` means a metric got worse than the accepted run (see below); the process exit code is still 0, 1 or 5 as in the table, a block is read from here.
 - `installed_zip`: `sha256` of what is now installed, `replaced_sha256` of what it replaced, `replaced_copy` where that was kept.
 - `leftovers`: empty when the end state is clean. Checked: BeamNG processes, `gpu.lock`, `game.state.json`, loaded models (`lms ps --json`), the LM Studio server (if it was down before), live child processes of the script.
 - `exit_code` and `exit_meaning`, `ref` and `ref_sha`, `mapng.pin`.
+
+## Regression gate (T-310)
+
+`qa/regress.py` flattens a run into metrics and compares them with the last accepted ones, `qa/accepted/belfast_slice.json` (committed; metrics only plus run id, ref_sha and zip sha256, nothing from the game). Metrics: the G1 to G4 pass or fail word, G0 finding counts (total, high, per check kind), G1 console errors beyond the ignore list, G2 probe failure rate per surface kind, G3 routes completed and incomplete, event counts per kind (crash, stuck, scrape, ...), worst bump and worst deviation, G4 findings.
+
+- Anything that moved the wrong way is a regression: a gate going from pass to fail, a count going up (or routes completed going down), a new kind of finding or event. Floats have a small tolerance (`tolerance` in the accepted file: bump 0.3 m/s2, deviation 0.5 m).
+- G0 fails on a known baseline, so it is judged on counts: 321 findings with 53 high stays allowed, 54 high is blocked.
+- A metric the run did not measure (for example `-Only build,G0,regress`) is listed as "not compared", never a regression. In a full run a gate that did not run, where the accepted run passed it, is a regression.
+- Exit codes of `regress.py`: 0 pass, 10 blocked, 2 not-run (no accepted file or nothing comparable), 1 error.
+
+```powershell
+uv run --no-project --python 3.12 python qa\regress.py compare --run H:\BelfastData\qa_run\runs\<stamp>    # check a finished run
+uv run --no-project --python 3.12 python qa\regress.py show --run <run folder>                             # print its metrics
+uv run --no-project --python 3.12 python qa\regress.py accept --run <run folder>                          # make it the accepted run
+```
+
+`accept` is a deliberate step, taken when a run is a release candidate worth keeping as the new bar (commit the changed JSON). It refuses a run that did not measure G0 to G4 (`--allow-partial`) and a run worse than the current accepted one (`--force`, for example after adding routes on purpose). Seeded from run `2026-12-09_210550` (t406i build). Tests: `tests/qa/test_regress.py` plants one regression at a time and asserts each is blocked.
 
 ## Running it
 
@@ -62,7 +81,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File qa\run_qa.ps1 -Only build,G0
 powershell -NoProfile -ExecutionPolicy Bypass -File qa\run_qa.ps1                              # the full run, about 1 hour
 ```
 
-Parameters: `-Ref` (default `ref_default`, local `dev`), `-Only` and `-Skip` (stage names `build,G0,install,G1G2,G3,sweep,G4,digest`; `G1` and `G2` mean `G1G2`), `-DryRun`, `-Zip` (use this zip instead of building), `-IssuesDir` (write issue cards here instead of the config's `issues_dir`, for tests).
+Parameters: `-Ref` (default `ref_default`, local `dev`), `-Only` and `-Skip` (stage names `build,G0,install,G1G2,G3,sweep,G4,regress,digest`; `G1` and `G2` mean `G1G2`; add `regress` to `-Only` to get the regression check), `-DryRun`, `-Zip` (use this zip instead of building), `-IssuesDir` (write issue cards here instead of the config's `issues_dir`, for tests).
 
 `-Only G3` and the like use the zip that is already installed. `-Only G0` without `build` uses `-Zip`, or else the newest `runs\*\build\<level>.zip`.
 

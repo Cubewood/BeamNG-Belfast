@@ -199,3 +199,13 @@ def test_ids_continue_after_existing_cards(tmp_path):
     f = write(tmp_path / "m.json", suite("2026-11-14T01:00:00", [route("z", False, "crash", [crash(900, 900)])]))
     _, stats, _ = run(tmp_path, [f])
     assert stats["new"] == ["Q-003"]
+
+
+def test_regression_verdict_is_shown_in_the_digest(tmp_path):
+    sources = dg.discover(tmp_path / "none", [])
+    cards, stats = dg.update_cards(tmp_path / "issues", sources)
+    reg = {"result": "blocked", "reason": "1 metric(s) got worse", "regressions": [{"metric": "g0.high", "old": 53, "new": 54}],
+           "not_compared": []}
+    text = dg.build_digest("2026-12-13", sources, cards, stats, reg)
+    assert "## Regression gate" in text and "WORSE g0.high: 53 -> 54" in text
+    assert "Regression gate" not in dg.build_digest("2026-12-13", sources, cards, stats)

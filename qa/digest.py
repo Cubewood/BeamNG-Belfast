@@ -446,7 +446,22 @@ def update_cards(issues: Path, sources: list[dict], dry_run: bool = False):
 
 # ---------------------------------------------------------------- digest
 
-def build_digest(date: str, sources: list[dict], cards: dict[str, Card], stats: dict) -> str:
+def regression_lines(reg: dict | None) -> list[str]:
+    """The regression gate verdict (qa/regress.py, T-310) as a few digest lines; none when there is no verdict."""
+    if not reg:
+        return []
+    out = ["", "## Regression gate", f"- {reg.get('result', '?')}: {reg.get('reason', '')}"]
+    for r in reg.get("regressions", [])[:8]:
+        out.append(f"- WORSE {r['metric']}: {r['old']} -> {r['new']}")
+    if len(reg.get("regressions", [])) > 8:
+        out.append(f"- ... and {len(reg['regressions']) - 8} more in regression.json")
+    if reg.get("not_compared"):
+        out.append(f"- not compared: {len(reg['not_compared'])} metric(s) this run did not measure")
+    return out
+
+
+def build_digest(date: str, sources: list[dict], cards: dict[str, Card], stats: dict,
+                 regression: dict | None = None) -> str:
     head = [f"# Belfast QA digest {date}", ""]
     head.append("## Runs read")
     head += [f"- {s['line']}" for s in sources] or ["- none found: nothing to report"]
@@ -461,6 +476,7 @@ def build_digest(date: str, sources: list[dict], cards: dict[str, Card], stats: 
         head.append("- new: " + ", ".join(stats["new"][:12]) + (" ..." if len(stats["new"]) > 12 else ""))
     if stats["reopened"]:
         head.append("- reopened (came back after being closed): " + ", ".join(stats["reopened"]))
+    head += regression_lines(regression)
     tail = []
     if stats["not_seen"]:
         shown = stats["not_seen"][:12]
@@ -492,11 +508,15 @@ def main(argv=None) -> int:
     ap.add_argument("--issues", type=Path, default=ROOT / "issues")
     ap.add_argument("--reports", type=Path, default=ROOT / "reports")
     ap.add_argument("--date", default=dt.date.today().isoformat())
+    ap.add_argument("--regression", type=Path, default=None, help="regression.json from qa/regress.py (shown in the digest)")
     ap.add_argument("--dry-run", action="store_true", help="write nothing")
     a = ap.parse_args(argv)
     sources = discover(a.qa_root, a.input)
     cards, stats = update_cards(a.issues, sources, a.dry_run)
-    text = build_digest(a.date, sources, cards, stats)
+    reg = None
+    if a.regression and a.regression.is_file():
+        reg = json.loads(a.regression.read_text(encoding="utf-8-sig"))
+    text = build_digest(a.date, sources, cards, stats, reg)
     if not a.dry_run:
         a.reports.mkdir(parents=True, exist_ok=True)
         (a.reports / "DIGEST.md").write_text(text, encoding="utf-8", newline="\n")
