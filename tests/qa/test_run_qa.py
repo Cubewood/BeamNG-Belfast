@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "qa" / "run_qa.ps1"
 CONFIG = ROOT / "config" / "qa_run.json"
 DOC = ROOT / "docs" / "qa_run.md"
-STAGES = ("build", "G0", "install", "G1G2", "G3", "sweep", "G4", "digest")
+STAGES = ("build", "G0", "install", "G1G2", "G3", "sweep", "G4", "regress", "digest")
 
 
 def test_config_has_what_the_script_reads():
@@ -21,7 +21,7 @@ def test_config_has_what_the_script_reads():
                 "keep_build_days", "timeouts_s", "log_error_ignore"):
         assert key in cfg, key
     for t in ("prepare", "build", "G0", "install", "game_start", "game_load", "game_probes", "game_log",
-              "game_stop", "G3", "sweep", "G4", "digest", "cleanup"):
+              "game_stop", "G3", "sweep", "G4", "regress", "digest", "cleanup"):
         assert cfg["timeouts_s"][t] > 0, t
     for pat in cfg["log_error_ignore"]:
         re.compile(pat)

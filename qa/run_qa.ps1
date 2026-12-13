@@ -8,7 +8,7 @@
          QA run holds H:\BelfastData\qa_run\qa_run.lock (exit 4).
       2. Source: a dedicated git worktree H:\BelfastData\qa_run\src, detached at -Ref (default: local dev),
          plus a plain clone of MapNG at the pinned commit with the belfast patches applied.
-      3. Stages: build, G0, install, G1G2, G3, sweep, G4, digest. Each external command is a child process
+      3. Stages: build, G0, install, G1G2, G3, sweep, G4, regress, digest. Each external command is a child process
          with a timeout; on timeout only that child's process tree is killed. One overall timeout
          (overall_timeout_s in the config) stops new stages from starting.
       4. Cleanup, always: stop our game, unload the local model, stop the LM Studio server if it was not
@@ -29,7 +29,7 @@
 .PARAMETER Ref
     Git ref to test (default: ref_default in config\qa_run.json, local dev).
 .PARAMETER Only
-    Run only these stages: build, G0, install, G1G2, G3, sweep, G4, digest (G1 and G2 mean G1G2).
+    Run only these stages: build, G0, install, G1G2, G3, sweep, G4, regress, digest (G1 and G2 mean G1G2).
 .PARAMETER Skip
     Skip these stages.
 .PARAMETER DryRun
@@ -62,7 +62,7 @@ $Cfg = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 if (-not $Ref) { $Ref = [string]$Cfg.ref_default }
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
 $Skip = @($Skip | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim() })
-$StageNames = @('build', 'G0', 'install', 'G1G2', 'G3', 'sweep', 'G4', 'digest')
+$StageNames = @('build', 'G0', 'install', 'G1G2', 'G3', 'sweep', 'G4', 'regress', 'digest')
 function ConvertTo-StageName([string]$n) {
     if ($n -eq 'G1' -or $n -eq 'G2') { return 'G1G2' }
     foreach ($s in $StageNames) { if ($s -ieq $n) { return $s } }
@@ -122,6 +122,7 @@ $Sum = [ordered]@{
     mapng = [ordered]@{ pin = ''; dir = $MapngDir }
     lm_studio_server_running_before = $false; gpu_lock_at_start = ''
     gates = $Gates; stages = $Stages; leftovers = @(); pruned_build_zips = @()
+    regression = [ordered]@{ result = 'not-run'; reason = 'not reached'; file = '' }
 }
 
 function Write-Log([string]$Msg) { Write-Host ("[{0}] {1}" -f (Get-Date).ToString('HH:mm:ss'), $Msg) }
@@ -824,6 +825,40 @@ function Invoke-G4Stage {
     }
 }
 
+# T-310: compare the run's metrics with the accepted ones (qa/accepted/<level>.json at the ref). A blocked
+# verdict is recorded in summary.json (regression) and DIGEST.md; it does not change the exit code.
+function Set-Regression([string]$Result, [string]$Reason, [string]$File = '') {
+    $Sum.regression = [ordered]@{ result = $Result; reason = $Reason; file = $File }
+    Write-Log ("regression: {0} - {1}" -f $Result, $Reason)
+}
+
+function Invoke-RegressStage {
+    if (-not (Test-StageStart 'regress' '' $false)) { Set-Regression 'not-run' $St.why; return }
+    $script = Join-Path $Src 'qa\regress.py'
+    $acc = Join-Path $Src ('qa\accepted\' + $Level + '.json')
+    $out = Join-Path $RunDir 'regression.json'
+    $rec = $null
+    if (-not $DryRun) {
+        $rec = New-Rec 'regress'
+        if (-not (Test-Path -LiteralPath $script)) {
+            Set-Regression 'not-run' 'qa/regress.py is not in this ref'
+            Close-Rec $rec 'skipped' 'qa/regress.py is not in this ref' $null
+            return
+        }
+        Save-Summary                                  # regress.py reads the outputs named in summary.json
+    }
+    $r = Invoke-Py -Label 'regress' -With @() -Script $script -ScriptArgs @('compare', '--run', $RunDir, '--accepted', $acc, '--out', $out) -TimeoutS (Get-StageTimeout 'regress')
+    if ($DryRun) { return }
+    Add-Cmd $rec 'regress' $r
+    $rec.outputs.regression = $out
+    $reason = ''
+    if (Test-Path -LiteralPath $out) { try { $reason = [string](Get-Content -LiteralPath $out -Raw | ConvertFrom-Json).reason } catch { } }
+    if ($r.ExitCode -eq 0) { Set-Regression 'pass' $reason $out; Close-Rec $rec 'ok' $reason 0 }
+    elseif ($r.ExitCode -eq 10) { Set-Regression 'blocked' $reason $out; Close-Rec $rec 'ok' ('blocked: ' + $reason) 10 }
+    elseif ($r.ExitCode -eq 2) { Set-Regression 'not-run' $reason $out; Close-Rec $rec 'ok' $reason 2 }
+    else { Set-Regression 'not-run' "regress.py exit $($r.ExitCode)"; Close-Rec $rec 'error' "regress.py exit $($r.ExitCode)" $r.ExitCode }
+}
+
 function Invoke-DigestStage {
     if (-not (Test-StageStart 'digest' '' $false)) { return }
     $rec = $null
@@ -850,6 +885,8 @@ function Invoke-DigestStage {
     $args2 = @()
     foreach ($i in $inputs) { $args2 += @('--input', $i) }
     if ($inputs.Count -eq 0) { $args2 += @('--input', (Join-Path $RunDir 'no-inputs')) }
+    $regFile = Join-Path $RunDir 'regression.json'
+    if (-not $DryRun -and (Test-Path -LiteralPath $regFile)) { $args2 += @('--regression', $regFile) }
     $args2 += @('--issues', $issues, '--reports', $digestDir)
     $r = Invoke-Py -Label 'digest' -With @() -Script (Join-Path $Src 'qa\digest.py') -ScriptArgs $args2 -TimeoutS ([int]$Cfg.timeouts_s.digest)
     if ($DryRun) { return }
@@ -971,6 +1008,7 @@ function Write-ResultBlock {
     foreach ($g in $Gates.Keys) { Write-Host ("{0,-3}        : {1}  {2}" -f $g, $Gates[$g].result, $Gates[$g].reason) }
     $zipNow = $Sum.installed_zip.sha256
     if (-not $zipNow) { $zipNow = (Get-FileSha $InstallTarget) + ' (unchanged by this run)' }
+    Write-Host ("regression : {0}  {1}" -f $Sum.regression.result, $Sum.regression.reason)
     Write-Host ("QA zip     : {0}" -f $InstallTarget)
     Write-Host ("  sha256   : {0}" -f $zipNow)
     Write-Host ("  replaced : {0}" -f $(if ($Sum.installed_zip.replaced_sha256) { $Sum.installed_zip.replaced_sha256 } else { '(none)' }))
@@ -1027,6 +1065,7 @@ try {
         Invoke-G3Stage
         Invoke-SweepStage
         Invoke-G4Stage
+        Invoke-RegressStage
         Invoke-DigestStage
     }
 }
