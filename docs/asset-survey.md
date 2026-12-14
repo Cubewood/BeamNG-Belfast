@@ -61,9 +61,9 @@ Superseded by decision 8. The earlier recommendation was to make our own origina
 
 ## Flags: how it should work
 
-**Decided 14 Dec 2026 (decision 8):** flags as they are flown in each area, with zones drawn by community rather than by compass. Paramilitary flags are still open; until you answer, none are placed.
+**Decided 14 Dec 2026 (decision 8):** flags as they are flown in each area, with zones drawn by community rather than by compass. Paramilitary flags are placed too, but only where a photo shows them flown.
 
 - East Belfast and Loyalist areas (Newtownards Road, Sandy Row, Shankill, Sydenham): Union Flags and Ulster Banners on lamp posts, houses and bunting, heavy around July.
 - West Belfast and Nationalist areas (Falls Road, Andersonstown, Ballymurphy, Short Strand): Irish tricolours, GAA club flags, Palestinian and other flags are also common in some streets.
 - Our Hydebank first slice is in south Belfast and mixed, so expect only a few flags there. The effect shows more once City South and Full are built (T-704, T-705).
-- Place them from a hand-written zone file with a density per zone and an evidence note (OSM place names, your knowledge, photos you took), not from a guess per street. Keep it sparse and tasteful. No paramilitary flags or emblems unless you decide otherwise (T-415).
+- Place them from a hand-written zone file with a density per zone and an evidence note (OSM place names, your knowledge, photos you took), not from a guess per street. Paramilitary flags and emblems only where a photo shows them (decision 8).
