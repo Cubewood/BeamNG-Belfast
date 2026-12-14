@@ -46,7 +46,7 @@ git add patches/mapng                              # in the repo root, by name
 1. Move the submodule to the new upstream commit and set `PINNED_COMMIT` in `tools/mapng_export.py`.
 2. `export` now exits 3 ("the pin changed"). `apply --reset` stops at the first patch that no longer applies and leaves the submodule clean at the new pin.
 3. Rebase by hand: `git checkout -B belfast <new pin>`, `git am --3way patches/mapng/<name>` for each, fix conflicts, then `save` (this writes the new `BASE`).
-4. Run MapNG's tests (806 of 812 pass on Windows at the bare pin, 822 of 828 with patches 0001 to 0004, 825 of 831 with 0001 to 0005, 832 of 838 with 0001 to 0006, 837 of 843 with 0001 to 0007, 849 of 855 with 0001 to 0009, 852 of 858 with 0001 to 0012, 855 of 861 with 0001 to 0014, 860 of 866 with 0001 to 0017, 870 of 876 with 0001 to 0018, 882 of 888 with 0001 to 0019, `docs/mapng_export.md`; the six failures are environment) and the new tests of each patch.
+4. Run MapNG's tests (806 of 812 pass on Windows at the bare pin, 822 of 828 with patches 0001 to 0004, 825 of 831 with 0001 to 0005, 832 of 838 with 0001 to 0006, 837 of 843 with 0001 to 0007, 849 of 855 with 0001 to 0009, 852 of 858 with 0001 to 0012, 855 of 861 with 0001 to 0014, 860 of 866 with 0001 to 0017, 870 of 876 with 0001 to 0018, 882 of 888 with 0001 to 0019, 894 of 900 with 0001 to 0020, `docs/mapng_export.md`; the six failures are environment) and the new tests of each patch.
 
 Offering generic patches upstream (the building rule, the junction step, mph signs) needs the user's GitHub account and stays a follow-up.
 
@@ -289,3 +289,17 @@ Tag rules, widths, evidence and what is left out: `docs/bus_cycle_kerbside.md`. 
 | `services/exportBeamNGLevel.js` | the layers join `getLayeredRoadDecals` on UK roads (`options.ukMarkings`); a lane line's DecalRoad is named `uk_<kind>_<l\|r>_w<feature id>_<n>` (the road's name would be cut at 48 letters and lose it; `n` is a level-wide count per line so names are unique across road folders); a UK way that asks for lane lines is not merged with its neighbours (UK merge key) | same file |
 
 Pattern table: `UK_MARKINGS` is unchanged. Build `H:\BelfastData\mapng\t410\` (Slice, area `t413_slice`, `gpxz`): 0 tagged, 0 placed; the level is identical to the T-409 build but for persistentIds, GUIDs and timestamps. Check on the city_south cut (`--only lanemarks`): `docs/bus_cycle_kerbside.md`.
+
+
+## Patch 0020: yellow box junctions from OSM `road_marking` ways (I-009)
+
+Tag rules, drawing, tolerances and results: `docs/yellow_boxes.md`. Rule: `yellow_box_1043` in `rules/uk_markings.yaml`. No new material.
+
+| File | Change | Test |
+|---|---|---|
+| `services/overpassQuery.js` | `road_marking` added to `OSM_FILTER.wayKeys`; `OVERPASS_QUERY_VERSION` 4 (the Worker's cache key). `pipeline/osm_pin.py` has the identical key | `tests/ukYellowBoxes.test.mjs`; `tests/pipeline/test_osm_pin.py` (filter equality) |
+| `services/ukYellowBoxes.js` (new) | `isYellowBoxWay(tags, nodes)`: `box_junction`, or `restriction` + `crosshatch` with `reason=junction` or (no reason) `colour=yellow`, closed ways with no `highway` only. `ukBoxPlan(ring)`: border 0.1 m inside the outline, 150 mm diagonals at 90 degrees 2.0 or 2.5 m apart (shortest side under or from 9 m) clipped to the outline | `tests/ukYellowBoxes.test.mjs` (11: each accepted and rejected tag scheme, spacing, rectangle, rotated, clockwise, concave, degenerate) |
+| `services/osm.js` | `parseOverpassResponse` keeps a box way as a `road_marking` feature; every other `road_marking` way is dropped as before | same |
+| `services/exportBeamNGLevel.js` | `buildUkYellowBoxDecals`, called from `generateJunctionMarkingDecals` on UK levels: `uk_box_b_w<way id>_<n>` (border, one per edge) and `uk_box_h_w<way id>_<n>` (diagonals) DecalRoads in `junction_markings`, `uk_solid_yellow_cubewood` | same (export, names unique, Ireland and plain road get none, a box across the margin and a tiny one are not painted) |
+
+Build `H:\BelfastData\mapng\i009\`: Slice identical to the T-410 build (all 4701 DecalRoads equal; 321 findings, 53 high, finding for finding); test area on the box, which differs from the same area without the box only by its 17 DecalRoads.

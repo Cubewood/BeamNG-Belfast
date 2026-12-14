@@ -17,7 +17,7 @@
   "generator": "osmium/1.16.0",
   "box": "(-16.3082400/47.9605200 -5.0592650/56.8655300)"
  },
- "cut_recipe": 1,
+ "cut_recipe": 2,
  "cut_margin_m": 100.0,
  "cuts": {
   "slice": {
@@ -69,11 +69,11 @@
    },
    "elements": {
     "nodes": 21738,
-    "ways": 134497,
+    "ways": 134498,
     "relations": 71
    },
-   "bytes": 54332863,
-   "sha256": "71d9fea65a63ed620691c6db9e56dcba5e6109c59c832f7e8f9fb2faa37e8104",
+   "bytes": 54333265,
+   "sha256": "f22230915549fb787e54966b1d9fa416e8a0ae8e37769ed179e038513f30ab7e",
    "crossings": {
     "nodes": 2883,
     "bytes": 499782,

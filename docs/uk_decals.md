@@ -75,7 +75,7 @@ Built from the stated values; listed here as asked.
 
 ## Choices made without a source (check against the manual)
 
-- Box hatch: "diagonal spacing 2000 / 2500" is taken as the perpendicular distance between parallel diagonals, and the hatch is crossed at 90 degrees (the GB aim). If the manual measures along the road, the tile becomes 2.0 m / 2.5 m square.
+- Box hatch (I-009: MapNG patch 0020 does not use these two materials; it draws the diagonals as 150 mm lines clipped to the box's outline, `docs/yellow_boxes.md`): "diagonal spacing 2000 / 2500" is taken as the perpendicular distance between parallel diagonals, and the hatch is crossed at 90 degrees (the GB aim). If the manual measures along the road, the tile becomes 2.0 m / 2.5 m square.
 - Zig-zag: marks run diagonally from one guide line to the other, alternating direction, with a 150 mm gap between marks along the road. The outside span is 500 mm.
 - Give Way triangle: apex at the end the driver reaches first, base next to the Give Way line. This is from the usual layout, not re-read from the diagram image.
 - Give Way (1003A) and triangle are the full-size forms; the NI half-size forms are not drawn.

@@ -69,6 +69,10 @@ A node is in it when `highway=crossing` or it has any `crossing=*` tag (`crossin
 `sha256`) and `crossings_recipe`; `cut --check` compares them too. When the MapNG-facing cut is unchanged, `cut` does
 not rewrite its file.
 
+## Road markings (I-009)
+
+`road_marking` is a way key in MapNG's `OSM_FILTER` since patch 0020 (and in the copy in `pipeline/osm_pin.py`, `CUT_RECIPE` 2), so the cut holds every way tagged with it that overlaps a square. MapNG's parser keeps only the closed ways that map a yellow box junction (`docs/yellow_boxes.md`); the rest (stripes, plain crosshatch, `road_marking=yes` on a highway) are fetched and dropped, as the extract's other unused ways are. Why the filter and not a side file as for crossings: the paint is made inside MapNG's export, from the feature list MapNG parses, and a build with a patched filter is what a live Overpass run would also fetch. Effect on the pin of 2026-11-13: `slice` and `city_south` are byte-identical (same SHA-256), `full` gains one way (623116761, `road_marking=box_junction`, Belfast) and 402 bytes: 21,738 nodes, 134,497 to 134,498 ways, 71 relations, 54,332,863 to 54,333,265 bytes, SHA-256 `71d9fea6...e8104` to `f2223091...30ab7e`. The side files are unchanged.
+
 ## How the build avoids Overpass
 
 - `fetch --pinned-osm AREA` sets `MAPNG_OSM_CUT`; `tools/mapng_fetch_area.mjs` then calls only `parseOverpassResponse`
