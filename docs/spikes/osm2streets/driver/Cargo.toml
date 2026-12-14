@@ -1,0 +1,26 @@
+[package]
+name = "o2s_driver"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+abstutil = { git = "https://github.com/a-b-street/abstreet" }
+anyhow = "1.0.38"
+geom = { git = "https://github.com/a-b-street/geom" }
+osm2streets = { path = "../src/osm2streets-fc119c47dac567d030c6ce7c24a48896f58ed906/osm2streets" }
+streets_reader = { path = "../src/osm2streets-fc119c47dac567d030c6ce7c24a48896f58ed906/streets_reader" }
+
+[workspace]
+
+[patch."https://github.com/a-b-street/abstreet"]
+abstutil = { path = "../vendor/abstreet-ca1fb9a39627c99040e29a598286e326b67081ad/abstutil" }
+[patch."https://github.com/a-b-street/geom"]
+geom = { path = "../vendor/geom-9bb49fce2be2c527405a821ffd22c63869416976" }
+[patch."https://github.com/a-b-street/osm-reader"]
+osm-reader = { path = "../vendor/osm-reader-789240588e3401262123aa419f6d82790bc1e4e7" }
+[patch."https://gitlab.com/LeLuxNet/Muv"]
+muv-osm = { path = "../vendor/Muv-2404d40be602ffe7f61720d8a7f31a10e2c8ae25/muv-osm" }
+
+[profile.release]
+debug = false
