@@ -10,7 +10,7 @@ the uk_*_cubewood materials. exportBeamNGLevel.js: the layers join getLayeredRoa
 end in uk_<kind>_<side>_w<way id>, and a UK way that asks for them is not merged with another (its left and right are its own).
 
 diff --git a/services/exportBeamNGLevel.js b/services/exportBeamNGLevel.js
-index 555c2d0..dc48a6f 100644
+index 555c2d0..79a3cc9 100644
 --- a/services/exportBeamNGLevel.js
 +++ b/services/exportBeamNGLevel.js
 @@ -129,6 +129,7 @@ import {
@@ -63,7 +63,15 @@ index 555c2d0..dc48a6f 100644
    );
    const drivableRoads = mergedRoadSegments.length > 0 ? mergedRoadSegments : roadNetwork.segments;
    const stableHalfWidthMap = buildStableDecalHalfWidthMap(drivableRoads);
-@@ -6041,6 +6061,7 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+@@ -5852,6 +5872,7 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+ 
+   const roadSplinesByName = new Map();
+   const segmentCounterByName = new Map();
++  const laneLineCounts = new Map();   // UK lane lines: pieces drawn so far per code, level-wide (their names carry no road folder)
+   const usedGroupNames = new Map();
+   const LAYER_CODE = {
+     Base: 'b',
+@@ -6041,6 +6062,7 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
            laneShift: crossSection.laneShift,
            markingStyle,
            ukMarkings,
@@ -71,13 +79,13 @@ index 555c2d0..dc48a6f 100644
            urban: urbanRoad,
        curbed: isCurbedClass(highway) && (urbanRoad || isCurbedStreet(feature)),
        edgeSeed: String(feature.id),
-@@ -6061,7 +6082,8 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+@@ -6061,7 +6083,8 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
            // smears down the walls and parapets below it, so it is left off there.
            const edgeBlend = layerCode === 'ebl' || layerCode === 'ebr';
            if (edgeBlend && onStructure) continue;
 -          decal.name = sanitizeBeamNGObjectName(`${roadNamePrefix}_${nameSuffix}_${layerCode}`);
 +          // (a UK lane line's name is its own, short enough to survive the 48-letter cut: ukLaneMarkings.js)
-+          decal.name = sanitizeBeamNGObjectName(decal.__ukCode ? `${decal.__ukCode}_${nameSuffix}` : `${roadNamePrefix}_${nameSuffix}_${layerCode}`);
++          decal.name = sanitizeBeamNGObjectName(decal.__ukCode ? `${decal.__ukCode}_${laneLineCounts.set(decal.__ukCode, (laneLineCounts.get(decal.__ukCode) || 0) + 1).get(decal.__ukCode)}` : `${roadNamePrefix}_${nameSuffix}_${layerCode}`);
            // On a bridge the road clips onto the deck, in a tunnel onto its
            // floor: without overObjects a DecalRoad is projected onto the
            // terrain (the hill over a tunnel).
@@ -247,10 +255,10 @@ index 0000000..529dec3
 +}
 diff --git a/tests/ukLaneMarkings.test.mjs b/tests/ukLaneMarkings.test.mjs
 new file mode 100644
-index 0000000..d90f262
+index 0000000..cd2f3c8
 --- /dev/null
 +++ b/tests/ukLaneMarkings.test.mjs
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,225 @@
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
 +
@@ -407,8 +415,8 @@ index 0000000..d90f262
 +test('export: a bus lane line on the tagged side, named for its way; Ireland and untagged ways get none', () => {
 +  const decals = run(box(GB, [[4242, { ...WAY, 'busway:left': 'lane', 'busway:right': 'lane', 'cycleway:right': 'lane', 'parking:left:restriction': 'no_stopping' }, east]]));
 +  const cy = 0;   // the way runs along y = 0
-+  const busL = lineOf(decals, /^uk_bus_l_w4242_s\d+(_\d+)?$/);
-+  const busR = lineOf(decals, /^uk_bus_r_w4242_s\d+(_\d+)?$/);
++  const busL = lineOf(decals, /^uk_bus_l_w4242_\d+(_\d+)?$/);
++  const busR = lineOf(decals, /^uk_bus_r_w4242_\d+(_\d+)?$/);
 +  assert.equal(busL.length, 4, 'one per 250 m piece of the way');
 +  assert.equal(busR.length, 4);
 +  assert.ok(busL.every((d) => meanY(d) > cy + 1) && busR.every((d) => meanY(d) < cy - 1), 'left of an eastbound way is north (+y)');
@@ -455,8 +463,24 @@ index 0000000..d90f262
 +test('export: a lane line keeps its kind, side and way in its name whatever the road is called (names are cut at 48 letters)', () => {
 +  const name = 'The Very Long Named Boulevard Of The Eastern Approach Road';
 +  const decals = run(box(GB, [['1234567890_seg_0', { ...WAY, name, 'busway:right': 'lane' }, east]]));
-+  const lines = lineOf(decals, /^uk_bus_r_w1234567890_seg_0_s\d+(_\d+)?$/);
++  const lines = lineOf(decals, /^uk_bus_r_w1234567890_seg_0_\d+(_\d+)?$/);
 +  assert.equal(lines.length, 4);
 +  assert.ok(lines.every((d) => d.name.length <= 48));
 +  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length);
++});
++
++test('export: one line cut across several road pieces and folders keeps unique names', () => {
++  // way 77 is split at the junction with the side road: its pieces are drawn in different road folders, each from piece 1
++  const td = box(GB, [
++    [77, { ...WAY, name: 'Main', 'busway:right': 'lane', 'parking:left:restriction': 'no_stopping' }, [[J, 0.002], [J, J], [J, 0.008]]],
++    [78, { highway: 'tertiary', maxspeed: '30 mph', name: 'Side' }, [[0.001, J], [J, J]]],
++  ]);
++  const groups = generateDecalRoads(td, td.metersPerPixel);
++  const decals = allDecals(groups);
++  const lines = lineOf(decals, /^uk_(bus|yd)_/);
++  const folders = new Set(groups.filter((g) => (g.__items || []).some((d) => /^uk_bus_r_w77/.test(d.name))).map((g) => g.name));
++  assert.ok(folders.size >= 2, `lines in ${folders.size} road folder(s)`);
++  assert.ok(lines.length >= 8, `${lines.length} lines`);
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length, 'every DecalRoad name in the level is unique');
++  assert.ok(lines.every((d) => d.name.length <= 48));
 +});

@@ -36,7 +36,7 @@ def plant(lv, code, runs, y, material="uk_solid_white_cubewood", name_extra=""):
         xs = np.arange(x0, x1 + 0.1, 2.0)
         nodes = np.array([[x, y, 10.0, 0.33] for x in xs])
         suffix = f"_{k + 1}" if len(runs) > 1 else ""
-        lv.roads.append(DecalRoad(f"uk_{code}_w{WAY}_s1{suffix}", material, nodes))
+        lv.roads.append(DecalRoad(f"uk_{code}_w{WAY}_1{suffix}", material, nodes))
 
 
 def kinds(findings):
@@ -118,7 +118,7 @@ def test_the_wrong_material_fails(lv):
 
 def test_the_map_margin_and_dead_ends_get_no_allowance(lv):
     # E runs x 20..180 at y -120, on its own: tagged for its whole length, no junction to trim at
-    plant_e = lambda x0, x1: lv.roads.append(DecalRoad("uk_cym_l_w1005_seg_0_s1", "uk_solid_white_cubewood",
+    plant_e = lambda x0, x1: lv.roads.append(DecalRoad("uk_cym_l_w1005_seg_0_1", "uk_solid_white_cubewood",
                                                        np.array([[x, -117.0, 10, 0.2] for x in np.arange(x0, x1 + 0.1, 2.0)])))
     plant_e(20, 170)                                                      # 10 m short at the far end
     f, _ = run(lv, {"1005_seg_0": [{"kind": "cycle_mandatory", "side": "left"}]})
@@ -157,3 +157,13 @@ def test_a_way_the_export_may_trim_away_entirely_needs_no_line(lv):
     f, info = run(lv, {"1004_seg_0": [{"kind": "bus", "side": "left"}]})
     assert f == [] and info["trimmed_away"] == 1
     assert info["ways"][0]["fully_trimmable"] is True
+
+
+def test_a_duplicate_object_name_is_reported(lv):
+    assert LM.check_duplicate_names(lv) == []
+    plant(lv, "bus_l", [(-100, 100)], 3.0)
+    plant(lv, "bus_l", [(-100, 100)], 3.0)            # the same name again, as two road folders once produced
+    lv.objects.append({"class": "TSStatic", "name": "sign1", "position": [1, 2, 3]})   # the fixture already has a sign1
+    f = LM.check_duplicate_names(lv)
+    assert [x["kind"] for x in f] == ["duplicate-object-name", "duplicate-object-name"]
+    assert {x["where"] for x in f} == {f"uk_bus_l_w{WAY}_1", "sign1"} and all(x["severity"] == "high" for x in f)

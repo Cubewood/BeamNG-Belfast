@@ -22,7 +22,7 @@ from . import checks as ck
 from .game_index import DEFAULT_GAME, DEFAULT_INDEX, GameIndex, ensure_index
 from .geometry import finding
 from .junctions import check_junctions
-from .lane_markings import check_lane_lines, read_specs
+from .lane_markings import check_duplicate_names, check_lane_lines, read_specs
 from .level import load_level
 from .signs import check_sign_facing
 from .widths import check_road_widths
@@ -151,6 +151,11 @@ def run_checks(zip_path: Path, osm_path: Path | None, *, only=ALL_CHECKS, overri
     findings += step("signs", signs)
 
     def lanemarks():
+        dup = check_duplicate_names(level)
+        info["duplicate_names"] = len(dup)
+        return dup + lanemarks_tags()
+
+    def lanemarks_tags():
         if osm_path is None:
             return [finding("check-not-run", where="lanemarks", severity="medium", detail="no OSM file: the lane lines' tags are not known")]
         try:

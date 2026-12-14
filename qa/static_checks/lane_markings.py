@@ -1,8 +1,8 @@
 """Bus lane, cycle lane and kerbside yellow lines against the OSM tags that ask for them (T-410, `--only lanemarks`).
 
 MapNG's patch 0019 draws, for a UK level, a DecalRoad per tagged way, side and kind, named
-`uk_<bus|cym|cya|ys|yd>_<l|r>_w<feature id>_s<n>` (`l` the way's left, `r` its right; a piece cut at a crossing road has a
-`_<n>` suffix; the name is short because the export cuts names at 48 letters). What the tags ask for is read by MapNG's own reader (`lane_specs_runner.mjs`, `services/ukLaneMarkings.js`).
+`uk_<bus|cym|cya|ys|yd>_<l|r>_w<feature id>_<n>` (`l` the way's left, `r` its right; `n` counts the line's pieces over the whole
+level, so a line spread over several road folders stays unique; a piece cut at a crossing road adds `_<k>`; the name is short because the export cuts names at 48 letters). What the tags ask for is read by MapNG's own reader (`lane_specs_runner.mjs`, `services/ukLaneMarkings.js`).
 
 For each tagged feature, kind and side:
 
@@ -37,6 +37,8 @@ Findings (all `high`; this is the Done-when of T-410 "static checks match the ta
   lane-line-untagged     a decal with no tag asking for it
   lane-line-wrong-side   the decal lies on the other side of the way (median signed offset against the tag)
   lane-line-material     a decal that does not use its kind's material
+  duplicate-object-name  two scene objects with one name (BeamNG finds objects by name); every object in the level is counted, so
+                         this runs whatever the tags say
 
 Info: per feature, kind and side: tagged and placed metres, the tolerance, and the shortfall. Zero tagged, zero placed is a
 pass (the Slice has no such tags).
@@ -56,7 +58,7 @@ from shapely.geometry import LineString, Point, box
 from .geometry import finding
 from .level import DRIVABLE_HIGHWAYS, Level
 
-NAME_RE = re.compile(r"^uk_(bus|cym|cya|ys|yd)_([lr])_w([0-9]+(?:_seg_[0-9]+)?)_s[0-9]+(?:_[0-9]+)?$")
+NAME_RE = re.compile(r"^uk_(bus|cym|cya|ys|yd)_([lr])_w([0-9]+(?:_seg_[0-9]+)?)_[0-9]+(?:_[0-9]+)?$")
 KIND_OF = {"bus": "bus", "cym": "cycle_mandatory", "cya": "cycle_advisory", "ys": "yellow_single", "yd": "yellow_double"}
 MATERIALS = {
     "bus": {"uk_solid_white_cubewood"},
@@ -159,6 +161,16 @@ def placed_groups(level: Level) -> dict:
         if m:
             groups.setdefault((m.group(3), KIND_OF[m.group(1)], "left" if m.group(2) == "l" else "right"), []).append(r)
     return groups
+
+
+def check_duplicate_names(level: Level) -> list[dict]:
+    """`duplicate-object-name` (high) for every name used by more than one DecalRoad or scene object of the level."""
+    names: dict = {}
+    for n, xy in [(r.name, r.xy[0]) for r in level.roads] + [(o.get("name"), (o.get("position") or [0, 0])[:2]) for o in level.objects]:
+        if n:
+            names.setdefault(n, []).append(xy)
+    return [finding("duplicate-object-name", xy[0][0], xy[0][1], n, "high", len(xy), "objects",
+                    f"{len(xy)} objects are named {n}") for n, xy in sorted(names.items()) if len(xy) > 1]
 
 
 def check_lane_lines(level: Level, c: dict, specs: dict | None) -> tuple[list[dict], dict]:
