@@ -75,6 +75,8 @@ The same area built without the box (the way taken out of `osm.json`, same MapNG
 
 Slice rebuilt with patches 0001 to 0020 (`H:\BelfastData\mapng\i009\slice\belfast_slice.zip`, area `t413_slice`, `gpxz`): all 4701 DecalRoads are identical to the T-410 build's, and every file is identical but for persistentIds, GUIDs and timestamps; all static checks: 321 findings, 53 high, the same finding for finding.
 
-## Not verified
+## Seen in the game (14 December 2026)
 
-No game run. In the game, look at: whether the thin lines draw at all at 4 m node spacing and detail 0.5 (the stop lines use two nodes), z-fighting between the border, the diagonals and the road's own paint, the miter at the border's corners, whether paint 0.1 m above the terrain sits on the road surface of a raised junction, and whether the box looks like a box. The only Belfast way is mapped "for imagery alignment" and may not be a real box junction; it is drawn because the tags say it is one.
+The test build `H:\BelfastData\mapng\i009\belfast_i009_box.zip` was loaded in the QA profile (added next to the other mods for the run, then removed) and photographed from the Covet's driver seat on three approaches (Millfield from the north and south at 25 m and 10 m, Francis Street at 20 m and 8 m) and from three raised free-camera views. Frames: `H:\BelfastData\mapng\i009\frames\2026-12-14_193515\`. The box sits on the Millfield / Francis Street signal junction. The border and all 13 diagonals draw as solid yellow lines on the road surface, crossing at 90 degrees and ending at the border; no z-fighting with the white lines was visible. From the driver's seat it is plain at 8 to 10 m and a thin yellow band at 25 m. Console: 0 errors beyond the known baseline, no warning names a `uk_*` material or `junction_markings`. The area brings 153 `WaterBlock` warnings for city-centre fountains (MapNG water, not this patch).
+
+Still not checked: the 0.1 m corner notch (too small to see at 1280x720), paint on a raised junction (this one is flat), and the view in the headset. The only Belfast way is mapped "for imagery alignment"; it is drawn because the tags say it is a box.
