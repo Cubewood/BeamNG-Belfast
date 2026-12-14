@@ -52,12 +52,16 @@ uv run --no-project --python 3.12 python pipeline/assets.py check --stock       
 
 ## Murals: why not copy real ones
 
+**Decided 14 Dec 2026 (T-415, decision 8 in `task.md` section 4): real murals, political and paramilitary ones included, on their real walls.** The points below still apply to how it is done: mural pictures are the artists' copyright, so they never go in git or in the asset manifest, they come from your own photos first (then Mapillary or Commons, never Google), and the level that carries them stays on your PC.
+
 - UK freedom of panorama (CDPA 1988 s.62) covers buildings and 3D public art, not 2D works such as murals. A photo of a mural used as a texture is a copy of the artist's work, even if the photo itself is CC-BY-SA on Wikimedia Commons.
 - Many murals are political. Putting real paramilitary or party imagery into a learner-driver tool is a judgement call for you, not a default.
 
-Recommended: make our own original murals in the Belfast style (large gable-end paintings: shipyard and Titanic, Cave Hill, Giant's Causeway, football and music themes, community scenes), placed on gable ends in the right districts. If you want specific real murals, only use ones with a clear open licence or your own photos of them.
+Superseded by decision 8. The earlier recommendation was to make our own original murals in the Belfast style (large gable-end paintings: shipyard and Titanic, Cave Hill, Giant's Causeway, football and music themes, community scenes), placed on gable ends in the right districts. If you want specific real murals, only use ones with a clear open licence or your own photos of them.
 
 ## Flags: how it should work
+
+**Decided 14 Dec 2026 (decision 8):** flags as they are flown in each area, with zones drawn by community rather than by compass. Paramilitary flags are still open; until you answer, none are placed.
 
 - East Belfast and Loyalist areas (Newtownards Road, Sandy Row, Shankill, Sydenham): Union Flags and Ulster Banners on lamp posts, houses and bunting, heavy around July.
 - West Belfast and Nationalist areas (Falls Road, Andersonstown, Ballymurphy, Short Strand): Irish tricolours, GAA club flags, Palestinian and other flags are also common in some streets.
