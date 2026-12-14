@@ -46,7 +46,7 @@ git add patches/mapng                              # in the repo root, by name
 1. Move the submodule to the new upstream commit and set `PINNED_COMMIT` in `tools/mapng_export.py`.
 2. `export` now exits 3 ("the pin changed"). `apply --reset` stops at the first patch that no longer applies and leaves the submodule clean at the new pin.
 3. Rebase by hand: `git checkout -B belfast <new pin>`, `git am --3way patches/mapng/<name>` for each, fix conflicts, then `save` (this writes the new `BASE`).
-4. Run MapNG's tests (806 of 812 pass on Windows at the bare pin, 822 of 828 with patches 0001 to 0004, 825 of 831 with 0001 to 0005, 832 of 838 with 0001 to 0006, 837 of 843 with 0001 to 0007, 849 of 855 with 0001 to 0009, 852 of 858 with 0001 to 0012, 855 of 861 with 0001 to 0014, 860 of 866 with 0001 to 0017, 870 of 876 with 0001 to 0018, `docs/mapng_export.md`; the six failures are environment) and the new tests of each patch.
+4. Run MapNG's tests (806 of 812 pass on Windows at the bare pin, 822 of 828 with patches 0001 to 0004, 825 of 831 with 0001 to 0005, 832 of 838 with 0001 to 0006, 837 of 843 with 0001 to 0007, 849 of 855 with 0001 to 0009, 852 of 858 with 0001 to 0012, 855 of 861 with 0001 to 0014, 860 of 866 with 0001 to 0017, 870 of 876 with 0001 to 0018, 882 of 888 with 0001 to 0019, `docs/mapng_export.md`; the six failures are environment) and the new tests of each patch.
 
 Offering generic patches upstream (the building rule, the junction step, mph signs) needs the user's GitHub account and stays a follow-up.
 
@@ -278,3 +278,14 @@ Faces, sizes, mounting, placement rules and results: `docs/uk_signs.md`. Rules: 
 The shapes, materials and textures are not in MapNG: `pipeline/uk_signs.py` builds them and `tools/mapng_export.py` adds them to the zip.
 
 Upstream tests with 0001 to 0018: 876, 870 pass, the same six environment failures. Slice export (`H:\BelfastData\mapng\t409\`): `UK signs: give_way_602 166, roundabout_510 4, speed_30 9, speed_40 9, speed_50 10, speed_60 1, one_way_652 29, no_entry_616 10, road_humps_557_1 22, bend_left_512 5, double_bend_left_513 3, bend_right_512 4; no UK face, left out: chevronRight 41, chevronLeft 30`.
+
+## Patch 0019: bus lane, cycle lane and kerbside yellow lines from OSM tags (T-410)
+
+Tag rules, widths, evidence and what is left out: `docs/bus_cycle_kerbside.md`. Rules: `bus_lane_1049a`, `cycle_lane_1049b` and `cycle_lane_advisory_1004` (new), `yellow_single_1017`, `yellow_double_1018_1` in `rules/uk_markings.yaml`.
+
+| File | Change | Test |
+|---|---|---|
+| `services/ukLaneMarkings.js` (new) | `ukLaneMarkingSpecs(tags, highway)`: what `busway:*`, `bus:lanes*`, `cycleway:*=lane` and `share_busway`, `parking:<side>:restriction*` and `parking:condition:*` ask for, as `[{ kind, side }]`; `ukLaneLineLayers`: the line layers, with `ukMarking` (`solid_white`, `warning_1004[_1]`, `solid_yellow`, `double_yellow_1018_1`: no new material) | `tests/ukLaneMarkings.test.mjs` (12) |
+| `services/exportBeamNGLevel.js` | the layers join `getLayeredRoadDecals` on UK roads (`options.ukMarkings`); a lane line's DecalRoad is named `uk_<kind>_<l\|r>_w<feature id>_<n>` (the road's name would be cut at 48 letters and lose it; `n` is a level-wide count per line so names are unique across road folders); a UK way that asks for lane lines is not merged with its neighbours (UK merge key) | same file |
+
+Pattern table: `UK_MARKINGS` is unchanged. Build `H:\BelfastData\mapng\t410\` (Slice, area `t413_slice`, `gpxz`): 0 tagged, 0 placed; the level is identical to the T-409 build but for persistentIds, GUIDs and timestamps. Check on the city_south cut (`--only lanemarks`): `docs/bus_cycle_kerbside.md`.

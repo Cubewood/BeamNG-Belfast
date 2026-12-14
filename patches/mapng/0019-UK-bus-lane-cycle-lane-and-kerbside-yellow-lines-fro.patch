@@ -1,0 +1,486 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cubewood <330162352+Cubewood@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:29:40 +0000
+Subject: [PATCH] UK bus lane, cycle lane and kerbside yellow lines from the
+ OSM tags of a way
+
+New services/ukLaneMarkings.js: ukLaneMarkingSpecs reads busway:*, bus:lanes*, cycleway:*=lane and share_busway, and
+parking:<side>:restriction (and parking:condition:<side>) with their :conditional forms; ukLaneLineLayers draws them with
+the uk_*_cubewood materials. exportBeamNGLevel.js: the layers join getLayeredRoadDecals for UK roads, their DecalRoad names
+end in uk_<kind>_<side>_w<way id>, and a UK way that asks for them is not merged with another (its left and right are its own).
+
+diff --git a/services/exportBeamNGLevel.js b/services/exportBeamNGLevel.js
+index 555c2d0..79a3cc9 100644
+--- a/services/exportBeamNGLevel.js
++++ b/services/exportBeamNGLevel.js
+@@ -129,6 +129,7 @@ import {
+ import { resolveRegionalBiome } from './beamngRegion.js';
+ import { isUkRoadRules, ukJunctionContext, ukJunctionLines, ukLineLayers, ukLineNodes } from './ukRoadMarkings.js';
+ import { ukSignFor, ukSignObjects } from './ukRoadSigns.js';
++import { ukLaneLineLayers, ukLaneMarkingKey, ukLaneMarkingSpecs } from './ukLaneMarkings.js';
+ import { UK_CORNER_RADII } from './ukJunctions.js';
+ 
+ const BEAMNG_EXPORT_SERVICE_LOG = '[BeamNG Export Service]';
+@@ -3175,6 +3176,18 @@ export function getLayeredRoadDecals(centerNodes, highway, tags, styleHalfWidth,
+     layers.push(...(options.ukMarkings ? ukLineLayers(lines, highway, tags, { drivingHalfWidth, startTrim, endTrim }) : lines)
+       .map((layer) => ({ ...layer, offset: layer.offset + laneShift })));
+   }
++  // (UK roads: bus lane, cycle lane and kerbside yellow lines from the way's tags, services/ukLaneMarkings.js)
++  if (!isUnpaved && options.ukMarkings) {
++    const specs = ukLaneMarkingSpecs(tags, highway);
++    if (specs.length > 0) {
++      const oneWay = isOneWayRoad(tags);
++      const centre = oneWay ? null : buildLineMarkingLayers(highway, tags, drivingHalfWidth, { style: 'white', urban: options.urban }).find((l) => l.name === 'line_center');
++      layers.push(...ukLaneLineLayers(specs, {
++        highway, tags, styleHalfWidth, wayId: options.ukWayId, oneWay,
++        edgeOffset: Math.max(0.5, drivingHalfWidth - EDGE_LINE_INSET_M), centreOffset: centre ? -centre.offset : 0,
++      }).map((layer) => ({ ...layer, offset: layer.offset + (layer.noLaneShift ? 0 : laneShift) })));
++    }
++  }
+   const decals = [];
+ 
+   for (const layer of layers) {
+@@ -3272,6 +3285,8 @@ export function getLayeredRoadDecals(centerNodes, highway, tags, styleHalfWidth,
+     if (decal) {
+       // Internal tags for the paint cut pass (removed before export).
+       Object.defineProperty(decal, '__layer', { value: layer.name, enumerable: false });
++      // (a UK lane line's name carries its kind, side and OSM way: ukLaneMarkings.js)
++      if (layer.ukCode) Object.defineProperty(decal, '__ukCode', { value: layer.ukCode, enumerable: false });
+       decals.push(decal);
+     }
+   }
+@@ -5674,7 +5689,12 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+   const mergedRoadSegments = mergeLinearRoadSegments(
+     roadNetwork.segments,
+     roadNetwork.intersections,
+-    { styleKeyResolver: getDecalMergeStyleKey },
++    {
++      // (a UK way that asks for lane lines is drawn on its own: its left and right are the way's, and a merge may turn it round)
++      styleKeyResolver: isUkRoadRules(terrainData.roadRules)
++        ? (seg) => { const k = ukLaneMarkingKey(seg?.tags || {}, seg?.highway); return k ? `${getDecalMergeStyleKey(seg)}|${k}|${seg.id}` : getDecalMergeStyleKey(seg); }
++        : getDecalMergeStyleKey,
++    },
+   );
+   const drivableRoads = mergedRoadSegments.length > 0 ? mergedRoadSegments : roadNetwork.segments;
+   const stableHalfWidthMap = buildStableDecalHalfWidthMap(drivableRoads);
+@@ -5852,6 +5872,7 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+ 
+   const roadSplinesByName = new Map();
+   const segmentCounterByName = new Map();
++  const laneLineCounts = new Map();   // UK lane lines: pieces drawn so far per code, level-wide (their names carry no road folder)
+   const usedGroupNames = new Map();
+   const LAYER_CODE = {
+     Base: 'b',
+@@ -6041,6 +6062,7 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+           laneShift: crossSection.laneShift,
+           markingStyle,
+           ukMarkings,
++          ukWayId: feature.id,
+           urban: urbanRoad,
+       curbed: isCurbedClass(highway) && (urbanRoad || isCurbedStreet(feature)),
+       edgeSeed: String(feature.id),
+@@ -6061,7 +6083,8 @@ function* decalRoadSteps(terrainData, squareSize, opts = {}) {
+           // smears down the walls and parapets below it, so it is left off there.
+           const edgeBlend = layerCode === 'ebl' || layerCode === 'ebr';
+           if (edgeBlend && onStructure) continue;
+-          decal.name = sanitizeBeamNGObjectName(`${roadNamePrefix}_${nameSuffix}_${layerCode}`);
++          // (a UK lane line's name is its own, short enough to survive the 48-letter cut: ukLaneMarkings.js)
++          decal.name = sanitizeBeamNGObjectName(decal.__ukCode ? `${decal.__ukCode}_${laneLineCounts.set(decal.__ukCode, (laneLineCounts.get(decal.__ukCode) || 0) + 1).get(decal.__ukCode)}` : `${roadNamePrefix}_${nameSuffix}_${layerCode}`);
+           // On a bridge the road clips onto the deck, in a tunnel onto its
+           // floor: without overObjects a DecalRoad is projected onto the
+           // terrain (the hill over a tunnel).
+diff --git a/services/ukLaneMarkings.js b/services/ukLaneMarkings.js
+new file mode 100644
+index 0000000..529dec3
+--- /dev/null
++++ b/services/ukLaneMarkings.js
+@@ -0,0 +1,158 @@
++// UK bus lane lines, cycle lane lines and kerbside yellow lines, placed from the
++// OSM tags of a way (T-410). Two parts:
++//   ukLaneMarkingSpecs(tags, highway)   what a way's tags ask for: [{ kind, side }], pure
++//   ukLaneLineLayers(specs, geometry)   the line layers (getLayeredRoadDecals' shape) that draw them
++// `side` is relative to the way's direction (node order): positive offsets are
++// its left, which is the kerb side of a forward lane in left-hand traffic.
++// Rules, widths and evidence: docs/bus_cycle_kerbside.md, rules/uk_markings.yaml
++// (bus_lane_1049a, cycle_lane_1049b, cycle_lane_advisory_1004, yellow_single_1017,
++// yellow_double_1018_1).
++import { ukMarking, ukSpeedMph } from './ukRoadMarkings.js';
++
++export const UK_LANE_MARKING_HIGHWAYS = new Set([
++  'motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
++  'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'road',
++]);
++
++const lc = (v) => String(v ?? '').trim().toLowerCase();
++const SIDES = ['left', 'right'];
++
++// the part of a (possibly conditional) value that names what applies: "lane @ (Mo-Sa 07:00-19:00)" -> "lane",
++// "(designated|yes) @ (...); designated|no @ (...)" -> ["designated|yes", "designated|no"]
++const conditionalValues = (v) => lc(v).split(';').map((part) => part.split('@')[0].replace(/[()]/g, '').trim()).filter(Boolean);
++
++// a side's value of a key that may be tagged for one side, both or the whole way; the most specific wins
++const sideValue = (tags, key, s) => tags[`${key}:${s}`] ?? tags[`${key}:both`] ?? tags[key];
++
++const oneWayOf = (tags) => {
++  const v = lc(tags.oneway);
++  if (v === '-1' || v === 'reverse') return -1;
++  if (v === 'yes' || v === '1' || v === 'true') return 1;
++  return lc(tags.junction) === 'roundabout' ? 1 : 0;
++};
++
++// bus lanes from `bus:lanes[:forward|:backward][:conditional]`: lane values left to right in the direction of travel;
++// `designated` is a bus lane. Only a kerbside lane gets a boundary line (see busLaneSides).
++function busLaneSides(tags) {
++  const sides = new Set();
++  const oneWay = oneWayOf(tags);
++  for (const group of ['', ':forward', ':backward']) {
++    for (const suffix of ['', ':conditional']) {
++      const raw = tags[`bus:lanes${group}${suffix}`];
++      if (raw === undefined) continue;
++      for (const list of conditionalValues(raw)) {
++        const lanes = list.split('|').map((x) => x.trim());
++        if (lanes.length < 2) continue;                    // one lane: it is the whole carriageway half, no boundary
++        const backward = group === ':backward';
++        // the list covers the whole carriageway (travelling left to right) when it is not one direction of a two-way road
++        const whole = group === '' || (oneWay === 1 && group === ':forward') || (oneWay === -1 && backward);
++        // travel's left kerb is the way's left for forward travel, its right for backward travel
++        const leftKerb = backward ? 'right' : 'left';
++        const rightKerb = backward ? 'left' : 'right';
++        if (lanes[0] === 'designated') sides.add(leftKerb);
++        if (whole && lanes[lanes.length - 1] === 'designated') sides.add(rightKerb);
++      }
++    }
++  }
++  return sides;
++}
++
++/**
++ * What a way's tags ask for, as [{ kind, side }] (kind: bus, cycle_mandatory, cycle_advisory, yellow_single,
++ * yellow_double; side: left, right). `timed` marks a bus lane or yellow line that only applies at some times.
++ * Ways that are not public roads ask for nothing.
++ */
++export function ukLaneMarkingSpecs(tags = {}, highway = tags.highway) {
++  if (!UK_LANE_MARKING_HIGHWAYS.has(lc(highway))) return [];
++  const out = [];
++  const plainBus = new Set();
++  const timedBus = new Set();
++  const isLane = (v) => v === 'lane' || v === 'opposite_lane';   // opposite_lane: a contraflow lane, on the side tagged
++
++  for (const s of SIDES) {
++    // busway lane; a share_busway is a bus lane that cyclists use (so there is one); a part-time lane,
++    // busway:<side>:conditional=lane @ (...), has the same line
++    if (isLane(lc(sideValue(tags, 'busway', s))) || lc(sideValue(tags, 'cycleway', s)) === 'share_busway') plainBus.add(s);
++    const c = tags[`busway:${s}:conditional`] ?? tags['busway:both:conditional'] ?? tags['busway:conditional'];
++    if (c !== undefined && conditionalValues(c).some(isLane)) timedBus.add(s);
++  }
++  for (const s of busLaneSides(tags)) plainBus.add(s);
++  for (const s of SIDES) {
++    if (plainBus.has(s)) out.push({ kind: 'bus', side: s });
++    else if (timedBus.has(s)) out.push({ kind: 'bus', side: s, timed: true });
++  }
++
++  // cycle lanes: cycleway[:side]=lane | opposite_lane, its kind from cycleway[:side]:lane; none beside a bus lane
++  for (const s of SIDES) {
++    if (!isLane(lc(sideValue(tags, 'cycleway', s))) || plainBus.has(s) || timedBus.has(s)) continue;
++    const kind = lc(tags[`cycleway:${s}:lane`] ?? tags['cycleway:both:lane'] ?? tags['cycleway:lane']);
++    out.push({ kind: kind === 'exclusive' ? 'cycle_mandatory' : 'cycle_advisory', side: s });
++  }
++
++  // kerbside lines: the current parking:<side>:restriction scheme and the older parking:condition:<side>
++  const RESTRICTED = new Set(['no_stopping', 'no_parking', 'no_standing']);
++  for (const s of SIDES) {
++    const pick = (...keys) => keys.map((k) => tags[k]).find((v) => v !== undefined);
++    const base = lc(pick(`parking:${s}:restriction`, 'parking:both:restriction', `parking:condition:${s}`, 'parking:condition:both'));
++    const cond = pick(`parking:${s}:restriction:conditional`, 'parking:both:restriction:conditional',
++      `parking:condition:${s}:conditional`, 'parking:condition:both:conditional');
++    const timedOnly = !RESTRICTED.has(base) && cond !== undefined && conditionalValues(cond).some((x) => RESTRICTED.has(x));
++    if (RESTRICTED.has(base)) out.push({ kind: 'yellow_double', side: s });
++    else if (timedOnly) out.push({ kind: 'yellow_single', side: s });
++  }
++  return out;
++}
++
++/** A string that differs when a way's lane-marking specs differ; null when it has none. */
++export const ukLaneMarkingKey = (tags = {}, highway = tags.highway) => {
++  const specs = ukLaneMarkingSpecs(tags, highway);
++  return specs.length ? JSON.stringify(specs) : null;
++};
++
++// the lines' distance in from the lane edge (the edge line's position), by kind: a bus lane is 3.0 m (TSM 3 9.3: 4.25 m
++// wanted, 3 m the least recommended), a cycle lane 1.5 m (TSM 3 11: 1.5 m, 2 m wanted), both kept clear of the centre line
++const LANE_WIDTH_M = { bus: 3.0, cycle_mandatory: 1.5, cycle_advisory: 1.5 };
++const KERB_OFFSET_M = 0.25;       // yellow lines: 250 mm from the kerb (TSM 3 13.4, diagram 1017 and 1018.1)
++// (the feature's id, `<way>_seg_<n>` in MapNG's extracts, kept whole so a name says which feature it draws)
++const idOf = (id) => String(id ?? '').replace(/[^A-Za-z0-9_]/g, '') || '0';
++
++/**
++ * The line layers for a way's specs, in the frame of getLayeredRoadDecals' lane lines (add the lane shift to
++ * `offset` unless `noLaneShift`). `edgeOffset` is the edge line's distance from the way's centre; `centreOffset` the
++ * centre line's (positive left, null when there is none); `styleHalfWidth` the carriageway's half width (the kerb).
++ */
++export function ukLaneLineLayers(specs, { highway = '', tags = {}, edgeOffset, centreOffset = null, styleHalfWidth, wayId, oneWay = false } = {}) {
++  const mph = ukSpeedMph(tags, highway);
++  const large = mph > 40;
++  const out = [];
++  for (const { kind, side, timed } of specs) {
++    const sign = side === 'left' ? 1 : -1;
++    const code = { bus: 'bus', cycle_mandatory: 'cym', cycle_advisory: 'cya', yellow_single: 'ys', yellow_double: 'yd' }[kind];
++    const base = {
++      name: `line_uk_${kind}_${side}`, renderPriority: 2, breakAngle: 1, ukKind: kind, ukSide: side,
++      ukCode: `uk_${code}_${side === 'left' ? 'l' : 'r'}_w${idOf(wayId)}`,
++    };
++    if (kind.startsWith('yellow')) {
++      const mm = mph > 40 ? 100 : 75;
++      const look = kind === 'yellow_double' ? ukMarking('double_yellow_1018_1', 3 * mm) : ukMarking('solid_yellow', mm);
++      const half = look.width / 2;
++      out.push({ ...base, ...look, offset: sign * (styleHalfWidth - KERB_OFFSET_M - half), noLaneShift: true,
++        levelName: kind === 'yellow_double' ? 'Double Yellow Line' : 'Single Yellow Line' });
++      continue;
++    }
++    // distance from the centre line (or the far kerb of a one-way road) to this side's lane edge
++    const across = oneWay ? 2 * edgeOffset : edgeOffset - sign * (centreOffset ?? 0);
++    const want = LANE_WIDTH_M[kind];
++    const inset = Math.max(0.3, Math.min(want, Math.max(1.0, across - 2.5), across - 0.6));
++    const offset = sign * (edgeOffset - inset);
++    if (kind === 'bus') {
++      const look = ukMarking('solid_white', mph >= 40 ? 300 : 250);
++      out.push({ ...base, ...look, offset, levelName: timed ? 'Bus Lane Line (timed)' : 'Bus Lane Line' });
++    } else if (kind === 'cycle_mandatory') {
++      out.push({ ...base, ...ukMarking('solid_white', 150), offset, levelName: 'Cycle Lane Line' });
++    } else {
++      out.push({ ...base, ...ukMarking(large ? 'warning_1004_1' : 'warning_1004', 100), offset, levelName: 'Cycle Lane Line (advisory)' });
++    }
++  }
++  return out;
++}
+diff --git a/tests/ukLaneMarkings.test.mjs b/tests/ukLaneMarkings.test.mjs
+new file mode 100644
+index 0000000..cd2f3c8
+--- /dev/null
++++ b/tests/ukLaneMarkings.test.mjs
+@@ -0,0 +1,225 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++
++import { generateDecalRoads } from '../services/exportBeamNGLevel.js';
++import { ukLaneLineLayers, ukLaneMarkingKey, ukLaneMarkingSpecs } from '../services/ukLaneMarkings.js';
++
++const GB = { countryCode: 'GB', countryName: 'United Kingdom', region: 'Europe', leftHandTraffic: true };
++const IE = { countryCode: 'IE', countryName: 'Ireland', region: 'Europe', leftHandTraffic: true };
++const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
++const specs = (tags, highway = 'tertiary') => ukLaneMarkingSpecs({ highway, ...tags }, highway);
++const fmt = (list) => list.map((s) => `${s.kind}:${s.side}${s.timed ? ':timed' : ''}`).sort();
++
++test('bus lanes: busway on each side, both sides, a contraflow lane', () => {
++  assert.deepEqual(fmt(specs({ 'busway:left': 'lane' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'busway:right': 'lane' })), ['bus:right']);
++  assert.deepEqual(fmt(specs({ 'busway:both': 'lane' })), ['bus:left', 'bus:right']);
++  assert.deepEqual(fmt(specs({ busway: 'lane' })), ['bus:left', 'bus:right']);
++  assert.deepEqual(fmt(specs({ 'busway:right': 'opposite_lane' })), ['bus:right']);
++  assert.deepEqual(fmt(specs({ busway: 'lane', 'busway:left': 'no' })), ['bus:right'], 'the side tag beats the way tag');
++  assert.deepEqual(specs({ 'busway:left': 'no', 'busway:right': 'shared_lane' }), []);
++});
++
++test('bus lanes: bus:lanes lists, by direction; only a kerbside lane has a boundary line', () => {
++  // forward lanes of a two-way road: the first is the way's left kerb lane (left-hand traffic)
++  assert.deepEqual(fmt(specs({ 'bus:lanes:forward': 'designated|yes' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'bus:lanes:forward': 'yes|designated' })), [], 'not at the kerb: not placed');
++  // backward lanes are listed in their own direction: the first is the way's right kerb lane
++  assert.deepEqual(fmt(specs({ 'bus:lanes:backward': 'designated|yes' })), ['bus:right']);
++  assert.deepEqual(fmt(specs({ 'bus:lanes:backward': 'designated|yes|yes' })), ['bus:right']);
++  // the whole carriageway, left to right in the way's direction: either end is a kerb
++  assert.deepEqual(fmt(specs({ 'bus:lanes': 'designated|yes|yes' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'bus:lanes': 'yes|yes|designated' })), ['bus:right']);
++  // a one-way road: its forward list is the whole carriageway
++  assert.deepEqual(fmt(specs({ oneway: 'yes', 'bus:lanes:forward': 'yes|designated' })), ['bus:right']);
++  // one lane: the lane is the carriageway, no boundary
++  assert.deepEqual(specs({ 'bus:lanes:forward': 'designated' }), []);
++  assert.deepEqual(specs({ 'bus:lanes:forward': 'no' }), []);
++});
++
++test('conditional bus lanes have the same line; share_busway implies a bus lane', () => {
++  assert.deepEqual(fmt(specs({ 'busway:left:conditional': 'lane @ (Mo-Sa 07:00-19:00)' })), ['bus:left:timed']);
++  assert.deepEqual(fmt(specs({ 'busway:both:conditional': 'lane @ (Mo-Fr 07:30-09:30)' })), ['bus:left:timed', 'bus:right:timed']);
++  assert.deepEqual(fmt(specs({ 'bus:lanes:conditional': '(designated|yes|yes) @ (Mo-Fr 07:30-09:30,15:30-18:30)' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'bus:lanes:forward:conditional': 'designated|yes @ (Mo-Fr 07:30-09:00); designated|yes @ (Mo-Fr 16:30-18:00)' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'busway:left': 'lane', 'busway:left:conditional': 'lane @ (Mo-Fr 07:00-19:00)' })), ['bus:left'], 'an all-day lane is not timed');
++  assert.deepEqual(fmt(specs({ 'cycleway:left': 'share_busway' })), ['bus:left']);
++  assert.deepEqual(fmt(specs({ 'cycleway:right': 'share_busway', 'busway:right': 'lane' })), ['bus:right'], 'one line per side');
++  assert.deepEqual(fmt(specs({ 'cycleway:both': 'share_busway' })), ['bus:left', 'bus:right']);
++});
++
++test('cycle lanes: each side, exclusive is mandatory, advisory and unstated are advisory', () => {
++  assert.deepEqual(fmt(specs({ 'cycleway:left': 'lane', 'cycleway:left:lane': 'exclusive' })), ['cycle_mandatory:left']);
++  assert.deepEqual(fmt(specs({ 'cycleway:right': 'lane', 'cycleway:right:lane': 'advisory' })), ['cycle_advisory:right']);
++  assert.deepEqual(fmt(specs({ 'cycleway:right': 'lane' })), ['cycle_advisory:right'], 'no lane type: advisory');
++  assert.deepEqual(fmt(specs({ 'cycleway:right': 'lane', 'cycleway:right:lane': 'pictogram' })), ['cycle_advisory:right']);
++  assert.deepEqual(fmt(specs({ 'cycleway:both': 'lane', 'cycleway:both:lane': 'exclusive' })), ['cycle_mandatory:left', 'cycle_mandatory:right']);
++  assert.deepEqual(fmt(specs({ cycleway: 'lane', 'cycleway:lane': 'advisory' })), ['cycle_advisory:left', 'cycle_advisory:right']);
++  assert.deepEqual(fmt(specs({ 'cycleway:left': 'opposite_lane', 'cycleway:left:lane': 'exclusive', oneway: 'yes' })), ['cycle_mandatory:left']);
++  assert.deepEqual(specs({ 'cycleway:left': 'track', 'cycleway:right': 'separate', 'cycleway:both': 'no', cycleway: 'crossing' }), []);
++});
++
++test('kerbside lines: no_stopping or no_parking at all times is double, only timed is single', () => {
++  assert.deepEqual(fmt(specs({ 'parking:left:restriction': 'no_stopping' })), ['yellow_double:left']);
++  assert.deepEqual(fmt(specs({ 'parking:both:restriction': 'no_parking' })), ['yellow_double:left', 'yellow_double:right']);
++  assert.deepEqual(fmt(specs({ 'parking:right:restriction': 'no_standing' })), ['yellow_double:right']);
++  assert.deepEqual(fmt(specs({ 'parking:right:restriction:conditional': 'no_parking @ (Mo-Fr 07:00-19:00)' })), ['yellow_single:right']);
++  assert.deepEqual(fmt(specs({ 'parking:both:restriction:conditional': 'no_stopping @ (Mo-Sa 08:00-18:00)' })), ['yellow_single:left', 'yellow_single:right']);
++  assert.deepEqual(fmt(specs({ 'parking:left:restriction': 'no_parking', 'parking:left:restriction:conditional': 'no_stopping @ (Mo-Fr 07:00-09:00)' })), ['yellow_double:left'], 'a restriction at all other times is at all times');
++  // the older scheme
++  assert.deepEqual(fmt(specs({ 'parking:condition:left': 'no_stopping' })), ['yellow_double:left']);
++  assert.deepEqual(fmt(specs({ 'parking:condition:right': 'no_parking', 'parking:condition:right:conditional': 'free @ (Su)' })), ['yellow_double:right']);
++  assert.deepEqual(fmt(specs({ 'parking:condition:both:conditional': 'no_parking @ (Mo-Fr 08:00-18:00)' })), ['yellow_single:left', 'yellow_single:right']);
++  // parking:<side>=no says there is no parking lane, not that waiting is prohibited
++  assert.deepEqual(specs({ 'parking:both': 'no', 'parking:left': 'no' }), []);
++  assert.deepEqual(specs({ 'parking:left:restriction': 'loading_only' }), []);
++});
++
++test('only public roads ask for lines; the key tells ways apart', () => {
++  assert.deepEqual(specs({ 'busway:left': 'lane' }, 'footway'), []);
++  assert.deepEqual(specs({ 'busway:left': 'lane' }, 'service'), []);
++  assert.equal(ukLaneMarkingKey({ highway: 'tertiary' }), null);
++  assert.notEqual(ukLaneMarkingKey({ highway: 'tertiary', 'busway:left': 'lane' }), ukLaneMarkingKey({ highway: 'tertiary', 'busway:right': 'lane' }));
++});
++
++const layer = (list, name) => list.filter((l) => l.name === name);
++const base = { edgeOffset: 6.7, centreOffset: 0, styleHalfWidth: 7, wayId: '1234_seg_0' };
++
++test('line layers: materials, widths and sides of each kind', () => {
++  const geom = (tags, spec, extra = {}) => ukLaneLineLayers([spec], { highway: 'tertiary', tags, ...base, ...extra });
++  const [bus] = geom({ maxspeed: '30 mph' }, { kind: 'bus', side: 'left' });
++  assert.equal(bus.material, 'uk_solid_white_cubewood');
++  assert.ok(near(bus.width, 0.333333), '250 mm paint');
++  assert.ok(near(bus.offset, 6.7 - 3.0), 'left is positive, 3.0 m in from the lane edge');
++  assert.equal(bus.ukCode, 'uk_bus_l_w1234_seg_0');
++  assert.ok(near(geom({ maxspeed: '40 mph' }, { kind: 'bus', side: 'right' })[0].width, 0.4), '300 mm from 40 mph');
++  assert.ok(near(geom({}, { kind: 'bus', side: 'right' })[0].offset, -(6.7 - 3.0)));
++
++  const [mandatory] = geom({ maxspeed: '30 mph' }, { kind: 'cycle_mandatory', side: 'left' });
++  assert.equal(mandatory.material, 'uk_solid_white_cubewood');
++  assert.ok(near(mandatory.width, 0.2), '150 mm paint (TSM 3 11.3.1)');
++  assert.ok(near(mandatory.offset, 6.7 - 1.5));
++  const [adv30] = geom({ maxspeed: '30 mph' }, { kind: 'cycle_advisory', side: 'right' });
++  assert.equal(adv30.material, 'uk_warning_1004_cubewood');
++  assert.ok(near(adv30.width, 0.133333), '100 mm paint (TSM 3 11.4.1)');
++  assert.equal(geom({ maxspeed: '50 mph' }, { kind: 'cycle_advisory', side: 'right' })[0].material, 'uk_warning_1004_1_cubewood');
++
++  const [single] = geom({ maxspeed: '30 mph' }, { kind: 'yellow_single', side: 'left' });
++  assert.equal(single.material, 'uk_solid_yellow_cubewood');
++  assert.ok(near(single.width, 0.1), '75 mm paint');
++  assert.ok(near(single.offset, 7 - 0.25 - 0.05), 'its outer edge 250 mm from the kerb');
++  assert.equal(single.noLaneShift, true);
++  const [dbl] = geom({ maxspeed: '30 mph' }, { kind: 'yellow_double', side: 'right' });
++  assert.equal(dbl.material, 'uk_double_yellow_1018_1_cubewood');
++  assert.ok(near(dbl.width, 0.3), 'two 75 mm lines and a 75 mm gap');
++  assert.ok(near(dbl.offset, -(7 - 0.25 - 0.15)));
++  assert.ok(near(geom({ maxspeed: '50 mph' }, { kind: 'yellow_single', side: 'left' })[0].width, 0.133333), '100 mm over 40 mph');
++});
++
++test('a lane line stays clear of the centre line on a narrow carriageway', () => {
++  // two-way, centre line on the way's centre: 3.2 m from the kerb-side edge to it
++  const [bus] = ukLaneLineLayers([{ kind: 'bus', side: 'left' }], { highway: 'tertiary', tags: {}, edgeOffset: 3.2, centreOffset: 0, styleHalfWidth: 3.5, wayId: 1 });
++  assert.ok(bus.offset > 0.5, `${bus.offset}`);
++  assert.ok(bus.offset <= 3.2 - 1.0);
++  // a one-way road's lane is measured over the whole carriageway
++  const [ow] = ukLaneLineLayers([{ kind: 'bus', side: 'right' }], { highway: 'tertiary', tags: { oneway: 'yes' }, edgeOffset: 5, styleHalfWidth: 5.3, wayId: 1, oneWay: true });
++  assert.ok(near(ow.offset, -(5 - 3.0)));
++});
++
++// a 1.1 km box; ways run along lat J (east is +x, north +y)
++const J = 0.005;
++function box(roadRules, ways) {
++  const size = 64;
++  return {
++    width: size, height: size, minHeight: 0, maxHeight: 50,
++    heightMap: new Float32Array(size * size).fill(10),
++    bounds: { north: 0.01, south: 0, west: 0, east: 0.01 },
++    metersPerPixel: (0.01 * 111320) / size,
++    roadRules,
++    osmFeatures: ways.map(([id, tags, coords]) => ({ id, type: 'road', tags: { name: String(id), ...tags }, geometry: coords.map(([lat, lng]) => ({ lat, lng })) })),
++  };
++}
++const allDecals = (groups) => {
++  const out = [];
++  const walk = (items) => items.forEach((it) => { if (it.class === 'DecalRoad') out.push(it); if (it.__items) walk(it.__items); });
++  walk(groups);
++  return out;
++};
++const meanY = (d) => d.nodes.reduce((s, n) => s + n[1], 0) / d.nodes.length;
++const run = (td) => allDecals(generateDecalRoads(td, td.metersPerPixel));
++const WAY = { highway: 'tertiary', maxspeed: '30 mph', width: '12' };
++const east = [[J, 0.002], [J, 0.008]];
++const lineOf = (decals, re) => decals.filter((d) => re.test(d.name));
++
++test('export: a bus lane line on the tagged side, named for its way; Ireland and untagged ways get none', () => {
++  const decals = run(box(GB, [[4242, { ...WAY, 'busway:left': 'lane', 'busway:right': 'lane', 'cycleway:right': 'lane', 'parking:left:restriction': 'no_stopping' }, east]]));
++  const cy = 0;   // the way runs along y = 0
++  const busL = lineOf(decals, /^uk_bus_l_w4242_\d+(_\d+)?$/);
++  const busR = lineOf(decals, /^uk_bus_r_w4242_\d+(_\d+)?$/);
++  assert.equal(busL.length, 4, 'one per 250 m piece of the way');
++  assert.equal(busR.length, 4);
++  assert.ok(busL.every((d) => meanY(d) > cy + 1) && busR.every((d) => meanY(d) < cy - 1), 'left of an eastbound way is north (+y)');
++  assert.equal(busL[0].material, 'uk_solid_white_cubewood');
++  assert.equal(busL[0].textureLength, 2);
++  // the way's cycle lane on its right is not drawn beside a bus lane on that side; the yellow line is
++  assert.equal(lineOf(decals, /^uk_cy[ma]_/).length, 0);
++  const yd = lineOf(decals, /^uk_yd_l_w4242_/);
++  assert.equal(yd.length, 4);
++  assert.ok(meanY(yd[0]) > meanY(busL[0]), 'the kerb line is outside the bus lane line');
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length, 'names stay unique');
++
++  assert.equal(lineOf(run(box(IE, [[4242, { ...WAY, 'busway:left': 'lane' }, east]])), /^uk_/).length, 0);
++  assert.equal(lineOf(run(box(GB, [[4242, WAY, east]])), /^uk_(bus|cy|y)/).length, 0);
++});
++
++test('export: cycle lanes, one kind per side, and the lines run the length of the way', () => {
++  const decals = run(box(GB, [[7, { ...WAY, 'cycleway:left': 'lane', 'cycleway:left:lane': 'exclusive', 'cycleway:right': 'lane' }, east]]));
++  const m = lineOf(decals, /^uk_cym_l_w7_/);
++  const a = lineOf(decals, /^uk_cya_r_w7_/);
++  assert.equal(m.length, 4);
++  assert.equal(a.length, 4);
++  assert.equal(m[0].material, 'uk_solid_white_cubewood');
++  assert.equal(a[0].material, 'uk_warning_1004_cubewood');
++  const span = (list) => list.reduce((t, d) => t + Math.abs(d.nodes[d.nodes.length - 1][0] - d.nodes[0][0]), 0);
++  const asphalt = lineOf(decals, /_b$/);
++  assert.ok(near(span(m), span(asphalt), 1), `lines ${span(m)} m of the way's ${span(asphalt)} m (a lone way has no junction to trim at)`);
++  assert.ok(m.every((d) => meanY(d) > 1) && a.every((d) => meanY(d) < -1));
++});
++
++test('export: ways with lane tags are not merged, so left and right stay the way\'s own', () => {
++  // two ways meeting head to head at J (the second is drawn towards the node they share), both with a bus lane on the left
++  const head = [[J, 0.002], [J, J]];
++  const tail = [[J, 0.008], [J, J]];
++  const decals = run(box(GB, [[11, { ...WAY, name: 'Main', 'busway:left': 'lane' }, head], [12, { ...WAY, name: 'Main', 'busway:left': 'lane' }, tail]]));
++  const l11 = lineOf(decals, /^uk_bus_l_w11_/);
++  const l12 = lineOf(decals, /^uk_bus_l_w12_/);
++  assert.ok(l11.length >= 1 && l12.length >= 1, 'each way has its own line');
++  // way 11 runs east: its left is north; way 12 runs west: its left is south
++  assert.ok(l11.every((d) => meanY(d) > 1));
++  assert.ok(l12.every((d) => meanY(d) < -1));
++});
++
++test('export: a lane line keeps its kind, side and way in its name whatever the road is called (names are cut at 48 letters)', () => {
++  const name = 'The Very Long Named Boulevard Of The Eastern Approach Road';
++  const decals = run(box(GB, [['1234567890_seg_0', { ...WAY, name, 'busway:right': 'lane' }, east]]));
++  const lines = lineOf(decals, /^uk_bus_r_w1234567890_seg_0_\d+(_\d+)?$/);
++  assert.equal(lines.length, 4);
++  assert.ok(lines.every((d) => d.name.length <= 48));
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length);
++});
++
++test('export: one line cut across several road pieces and folders keeps unique names', () => {
++  // way 77 is split at the junction with the side road: its pieces are drawn in different road folders, each from piece 1
++  const td = box(GB, [
++    [77, { ...WAY, name: 'Main', 'busway:right': 'lane', 'parking:left:restriction': 'no_stopping' }, [[J, 0.002], [J, J], [J, 0.008]]],
++    [78, { highway: 'tertiary', maxspeed: '30 mph', name: 'Side' }, [[0.001, J], [J, J]]],
++  ]);
++  const groups = generateDecalRoads(td, td.metersPerPixel);
++  const decals = allDecals(groups);
++  const lines = lineOf(decals, /^uk_(bus|yd)_/);
++  const folders = new Set(groups.filter((g) => (g.__items || []).some((d) => /^uk_bus_r_w77/.test(d.name))).map((g) => g.name));
++  assert.ok(folders.size >= 2, `lines in ${folders.size} road folder(s)`);
++  assert.ok(lines.length >= 8, `${lines.length} lines`);
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length, 'every DecalRoad name in the level is unique');
++  assert.ok(lines.every((d) => d.name.length <= 48));
++});
