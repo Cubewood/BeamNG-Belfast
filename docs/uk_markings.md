@@ -4,7 +4,7 @@
 
 ## What is in it
 
-Centre, lane and warning lines, double white lines, edge lines (1009A, 1010, 1012.1), Stop and Give Way lines, the Give Way triangle, roundabout and mini-roundabout markings, signal Stop lines and crossing studs, zebra crossings and their zig-zag controlled areas, signal-crossing zig-zags, yellow box junctions, single and double yellow lines, the bus lane line, hatching boundaries and the NI transverse yellow bars. `module_selection` maps a speed limit to the small or large line module.
+Centre, lane and warning lines, double white lines, edge lines (1009A, 1010, 1012.1), Stop and Give Way lines, the Give Way triangle, roundabout and mini-roundabout markings, signal Stop lines and crossing studs, zebra crossings and their zig-zag controlled areas, signal-crossing zig-zags, yellow box junctions, single and double yellow lines, the bus lane line and the mandatory and advisory cycle lane lines (T-410, `docs/bus_cycle_kerbside.md`), hatching boundaries and the NI transverse yellow bars. `module_selection` maps a speed limit to the small or large line module.
 
 Each rule has `diagram`, `geometry` (width, mark, gap in mm), `applies`, `colour`, `sources` (document plus section, table or schedule item), an `ni` block and `verified`. Fields map to MapNG as: `geometry.width_mm` to line width, `mark_mm` and `gap_mm` to the dash pattern, `colour` to the decal colour, `applies.speed_limit_mph` and `road_types` to the choice of rule.
 

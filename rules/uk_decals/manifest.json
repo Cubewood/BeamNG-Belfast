@@ -100,7 +100,8 @@
         2048
       ],
       "rules": [
-        "warning_1004"
+        "warning_1004",
+        "cycle_lane_advisory_1004"
       ],
       "decal_width_m": "paint_width_m / fill_across",
       "fill_across": 0.75,
@@ -121,7 +122,8 @@
         2048
       ],
       "rules": [
-        "warning_1004_1"
+        "warning_1004_1",
+        "cycle_lane_advisory_1004"
       ],
       "decal_width_m": "paint_width_m / fill_across",
       "fill_across": 0.75,
@@ -146,6 +148,7 @@
         "stop_1002_1",
         "stop_signals_1001",
         "bus_lane_1049a",
+        "cycle_lane_1049b",
         "hatched_1040"
       ],
       "decal_width_m": "paint_width_m / fill_across",
@@ -404,6 +407,13 @@
     ],
     "centre_1008_1": [
       "uk_centre_1008_1_cubewood"
+    ],
+    "cycle_lane_1049b": [
+      "uk_solid_white_cubewood"
+    ],
+    "cycle_lane_advisory_1004": [
+      "uk_warning_1004_cubewood",
+      "uk_warning_1004_1_cubewood"
     ],
     "double_white_1013_1": [
       "uk_double_white_mixed_1013_1_cubewood",

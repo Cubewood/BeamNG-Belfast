@@ -682,6 +682,47 @@ rules:
       citation: "SR 1997/386 Schedule 6, diagram 1049 (printed p.290) shows (150) 250 (300): 250 default with 150 or 300 alternatives. Numbering differs: NI 1049 = GB 1049A. GB 1049A offers 250 or 300 only"
     verified: true
 
+  - id: cycle_lane_1049b
+    name: Mandatory cycle lane boundary line
+    diagram: "1049B"
+    diagram_ni: ""
+    category: longitudinal
+    colour: white
+    geometry: {kind: continuous, width_mm: [150, 200, 250], default_width_mm: 150}
+    applies:
+      road_types: [mandatory_cycle_lane]
+      speed_limit_mph: {}
+      notes: "Continuous 150 mm line (T-410 uses 150 mm at every speed; 200 and 250 mm are for lanes 2 m wide or more). No road studs. Interrupted for the length of a bus stop (diagram 1025.1). At side roads the line becomes the advisory 1004 or 1004.1 line at 150 mm (or 1010 at the line's own width). May be continued across private driveways. Lane width: about 1.5 m, 2 m where it can be had (T-410 draws 1.5 m). Mapped in OSM as cycleway:left, :right or :both = lane with cycleway:<side>:lane = exclusive."
+    sources:
+      - {doc: tsm3, ref: "11.3.1, 11.5.1 (width of diagram 1049B)"}
+      - {doc: tsm5, ref: "9.5.1 (deflection arrows beside 1049B), Table 12-1 note 2 (reflectorised only where it bounds a mandatory lane)"}
+      - {doc: tsrgd2016, ref: "Schedule 9, Part 6, item 7 (S9-6-7)"}
+    ni:
+      same: unverified
+      reason: "The Traffic Signs Regulations (Northern Ireland) 1997 PDF is image-only and its diagram numbers differ (NI 1049 is GB 1049A, the bus lane line). TSM 5 1.4.3 says not every marking in the manual is in the NI Regulations. Which NI diagram, if any, draws a mandatory cycle lane was not read."
+      citation: "TSM 5 Appendix A and 1.4.3; SR 1997/386 Schedule 6 not read for cycle lanes"
+    verified: true
+
+  - id: cycle_lane_advisory_1004
+    name: Advisory cycle lane boundary line
+    diagram: "1004"
+    diagram_ni: "1004"
+    category: longitudinal
+    colour: white
+    geometry: {kind: dashed, width_mm: [100, 150], default_width_mm: 100}
+    applies:
+      road_types: [advisory_cycle_lane]
+      speed_limit_mph: {}
+      notes: "The boundary is a warning line, diagram 1004 up to 40 mph and 1004.1 above, 100 mm wide (150 mm for emphasis, never wider than the centre line on a two-way road). No road studs. Interrupted for a bus stop, continued across side roads and driveways. Mapped in OSM as cycleway:<side>=lane with cycleway:<side>:lane = advisory (or no lane type, which T-410 reads as advisory)."
+    sources:
+      - {doc: tsm3, ref: "11.4.1"}
+      - {doc: tsm5, ref: "2.4.1 h) boundary of advisory cycle lanes, 2.4.2 note 4"}
+      - {doc: tsrgd2016, ref: "Schedule 11, Part 4, items 2 and 3 (S11-4-2, S11-4-3)"}
+    ni:
+      same: same
+      citation: "SR 1997/386 Schedule 6, diagrams 1004 and 1004.1 (see warning_1004 and warning_1004_1); the use for advisory cycle lanes is TSM 3 11.4.1, which is joint with DfI"
+    verified: true
+
   - id: yellow_bars_roundabout_1067
     name: Transverse yellow bars on dual-carriageway roundabout approaches
     diagram: "1067"

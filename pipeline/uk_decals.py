@@ -135,11 +135,12 @@ def build_specs(rules: dict) -> list[Spec]:
     for key, rid in [("centre_1008", "centre_1008"), ("centre_1008_1", "centre_1008_1"),
                      ("lane_1005", "lane_1005"), ("lane_1005_1", "lane_1005_1"),
                      ("warning_1004", "warning_1004"), ("warning_1004_1", "warning_1004_1")]:
-        specs.append(line_spec(key, rid, rules))
+        # (the warning lines also bound an advisory cycle lane, T-410)
+        specs.append(line_spec(key, rid, rules, extra_rules=["cycle_lane_advisory_1004"] if rid.startswith("warning_") else ()))
 
     # Continuous white and yellow. One texture each, used for every continuous line.
     specs.append(line_spec("solid_white", "edge_1012_1", rules, "white", dashed=False,
-                           extra_rules=["stop_1002_1", "stop_signals_1001", "bus_lane_1049a", "hatched_1040"]))
+                           extra_rules=["stop_1002_1", "stop_signals_1001", "bus_lane_1049a", "cycle_lane_1049b", "hatched_1040"]))
     specs.append(line_spec("solid_yellow", "yellow_single_1017", rules, "yellow", dashed=False,
                            extra_rules=["yellow_box_1043"]))
 
