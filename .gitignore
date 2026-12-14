@@ -4,6 +4,9 @@ data/*
 !data/sources/
 data/sources/*
 !data/sources/*.json
+!data/assets/
+data/assets/*
+!data/assets/*.json
 downloads/
 raw/
 cache/
@@ -42,6 +45,18 @@ levels/
 *.tga
 *.psd
 *.svg
+*.exr
+*.hdr
+
+# Third-party 3D files (assets live in H:\BelfastData\assets; data/assets/manifest.json lists them)
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.mtl
+*.blend
+*.blend1
+*.sbsar
 
 # Secrets
 .env

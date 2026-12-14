@@ -1,0 +1,317 @@
+{
+ "version": 1,
+ "policy": "Third-party assets cleared for the level. CC0 first, then CC-BY with a credit line; never NC, ND or royalty-free-no-redistribution licences. Each licence is checked on the source's own page (licence_page, licence_checked). Files are fetched by pipeline/assets.py into store/<id>/ and never committed; this file holds URLs, authors, licences, credit lines and SHA-256. Rules and rejected candidates: docs/asset-survey.md. Stock game content we reuse is listed in data/assets/stock.json.",
+ "store": "H:/BelfastData/assets",
+ "assets": [
+  {
+   "id": "polyhaven_red_bricks_04",
+   "name": "Red Bricks 04",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Older red-brick terraces (dark, worn stretcher bond)",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/red_bricks_04",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "Red Bricks 04 by Rob Tuytel, Poly Haven (https://polyhaven.com/a/red_bricks_04), CC0 1.0",
+   "real_size_m": [
+    2.5,
+    2.5
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "red_bricks_04_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_diff_1k.jpg",
+     "md5": "c372b17ae66518decc602b7f5c98da5f",
+     "size_bytes": 283965,
+     "sha256": "c3a51662fd3e859242d949843e88e8ca7ae50dd3bb57c4cad5b544d0a16111cd"
+    },
+    {
+     "role": "normal_gl",
+     "file": "red_bricks_04_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_nor_gl_1k.jpg",
+     "md5": "3a0013fd51c1188f69d6bf4b02486814",
+     "size_bytes": 339216,
+     "sha256": "cb9d3da93ef192ddbe5f649b15bd940fe2631bb8715002ff31a0f19294b354da"
+    },
+    {
+     "role": "roughness",
+     "file": "red_bricks_04_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_rough_1k.jpg",
+     "md5": "89de3afd3e3a15e35681813fe8b03928",
+     "size_bytes": 234867,
+     "sha256": "793b7206535ccdfe285d4f90366019cb13c56bae9cdcefab6bb49065155875dd"
+    }
+   ]
+  },
+  {
+   "id": "polyhaven_red_brick",
+   "name": "Red Brick",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Cleaner red-brick terraces and semis",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/red_brick",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "Red Brick by Rob Tuytel, Poly Haven (https://polyhaven.com/a/red_brick), CC0 1.0",
+   "real_size_m": [
+    1.4,
+    1.4
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "red_brick_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_diff_1k.jpg",
+     "md5": "269e69449755abd1ede473e634b670e7",
+     "size_bytes": 766044,
+     "sha256": "6dea3a2b5a3185ff48d299d182c405a9f787129d79677792db6de4afd81c47f6"
+    },
+    {
+     "role": "normal_gl",
+     "file": "red_brick_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_nor_gl_1k.jpg",
+     "md5": "3a49f27fb909b2db794f60bf1ce6659f",
+     "size_bytes": 1052038,
+     "sha256": "99bd2c60dfdb02b011cc3551bd9ab51d9b0be2807e3ba8f7a53c8a4c945b2f87"
+    },
+    {
+     "role": "roughness",
+     "file": "red_brick_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick/red_brick_rough_1k.jpg",
+     "md5": "7ffbf7a7d2e0cff0a9c5f8848f9fada2",
+     "size_bytes": 178614,
+     "sha256": "9bc9ece8264eb53d6f290bd2950ece5e462f83ce9e65b945fb1caf9972973ab9"
+    }
+   ]
+  },
+  {
+   "id": "polyhaven_beige_wall_002",
+   "name": "Beige Wall 002",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Smooth painted render on semis",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/beige_wall_002",
+   "author": "Dimitrios Savva and Rico Cilliers",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "Beige Wall 002 by Dimitrios Savva and Rico Cilliers, Poly Haven (https://polyhaven.com/a/beige_wall_002), CC0 1.0",
+   "real_size_m": [
+    3.0,
+    3.0
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "beige_wall_002_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_002/beige_wall_002_diff_1k.jpg",
+     "md5": "67237dad18f795a43fb8a82d1b3aa227",
+     "size_bytes": 33581,
+     "sha256": "03d91dba9aa743c19effefa0d21ba76709d4a899662495dea84762fcf452e8b9"
+    },
+    {
+     "role": "normal_gl",
+     "file": "beige_wall_002_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_002/beige_wall_002_nor_gl_1k.jpg",
+     "md5": "9bc4777b2f38e2ef06e394f1fca2f749",
+     "size_bytes": 71919,
+     "sha256": "d8203ab93b36673ae1f8490e75fb2891965e3b99340dc9141bfcf83c490175c0"
+    },
+    {
+     "role": "roughness",
+     "file": "beige_wall_002_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_002/beige_wall_002_rough_1k.jpg",
+     "md5": "036f812703b1710f4d799a5265055fff",
+     "size_bytes": 30841,
+     "sha256": "d8ab0a230bc5aa89cc2c3b35765d974fe200661a8e8455e3678322ea743dc813"
+    }
+   ]
+  },
+  {
+   "id": "polyhaven_white_stucco_02",
+   "name": "White Stucco 02",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Pebbledash and roughcast on semis",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/white_stucco_02",
+   "author": "Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "White Stucco 02 by Dimitrios Savva, Poly Haven (https://polyhaven.com/a/white_stucco_02), CC0 1.0",
+   "real_size_m": [
+    1.8,
+    1.8
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "white_stucco_02_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_diff_1k.jpg",
+     "md5": "388388828a5999a17da48921494a4039",
+     "size_bytes": 704132,
+     "sha256": "1bd4c13b65d5a56615ef14d077f39b8907a71ea7cea6c2414cf55f900d03adbc"
+    },
+    {
+     "role": "normal_gl",
+     "file": "white_stucco_02_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_nor_gl_1k.jpg",
+     "md5": "07670dfc9f6198642f621ad1aa5e3e08",
+     "size_bytes": 1223733,
+     "sha256": "539f968b2e74f111e5c4624151c1313725f9e2234b87462f8c0793513bdee669"
+    },
+    {
+     "role": "roughness",
+     "file": "white_stucco_02_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_stucco_02/white_stucco_02_rough_1k.jpg",
+     "md5": "e1959e8627e36625a61e4c618e36c1e5",
+     "size_bytes": 453400,
+     "sha256": "2c147915ad5afaa1f43109c05a3a2bb1dfb685813829662706578d33f3b17a43"
+    }
+   ]
+  },
+  {
+   "id": "polyhaven_roof_slates_03",
+   "name": "Roof Slates 03",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Natural slate roofs on terraces",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/roof_slates_03",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "Roof Slates 03 by Rob Tuytel, Poly Haven (https://polyhaven.com/a/roof_slates_03), CC0 1.0",
+   "real_size_m": [
+    3.0,
+    3.0
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "roof_slates_03_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_diff_1k.jpg",
+     "md5": "b416c53d9720ff8b057631ccc6331bf3",
+     "size_bytes": 654296,
+     "sha256": "ad7caff0fae22a67c2429021129840d3d9247ec4370bafadc2c031e1693fe8a9"
+    },
+    {
+     "role": "normal_gl",
+     "file": "roof_slates_03_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_nor_gl_1k.jpg",
+     "md5": "bc28f302d4f9345ba462e19436aed93a",
+     "size_bytes": 788841,
+     "sha256": "0eb010215ea6e2de800adf6cf86fd5fb9e9a24b0d12d1297bb4b8d56b205c87d"
+    },
+    {
+     "role": "roughness",
+     "file": "roof_slates_03_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_rough_1k.jpg",
+     "md5": "a9d3cec6ba6480e9aa18817d391a53d4",
+     "size_bytes": 12644,
+     "sha256": "7c0ba13dd4695647e2ac6fd0dbceb457497ce853d879a1d1d860a6301832bf8f"
+    }
+   ]
+  },
+  {
+   "id": "polyhaven_grey_roof_01",
+   "name": "Grey Roof 01",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Concrete interlocking roof tiles on semis",
+   "source": "Poly Haven",
+   "page": "https://polyhaven.com/a/grey_roof_01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "licence_page": "https://polyhaven.com/license",
+   "licence_checked": "2026-12-14",
+   "credit": "Grey Roof 01 by Rob Tuytel, Poly Haven (https://polyhaven.com/a/grey_roof_01), CC0 1.0",
+   "real_size_m": [
+    8.0,
+    8.0
+   ],
+   "in_level": false,
+   "files": [
+    {
+     "role": "color",
+     "file": "grey_roof_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_01/grey_roof_01_diff_1k.jpg",
+     "md5": "f58db8b990cc7ad0405ad86d6427b923",
+     "size_bytes": 419760,
+     "sha256": "d988fc8e8dcf3d817d15d84e1cb1d9131095184c74c5f7b18b6491103489c2bd"
+    },
+    {
+     "role": "normal_gl",
+     "file": "grey_roof_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_01/grey_roof_01_nor_gl_1k.jpg",
+     "md5": "dc0fd84b608c1329fe60a6f304a680eb",
+     "size_bytes": 623013,
+     "sha256": "2d37930361e93495706b43b9406744c43c9c86eb1b813562e787f9ead2c429cd"
+    },
+    {
+     "role": "roughness",
+     "file": "grey_roof_01_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_01/grey_roof_01_rough_1k.jpg",
+     "md5": "06b200f384bb438da3612b39432cd2a7",
+     "size_bytes": 404455,
+     "sha256": "f01f3377de6da22beecd69bc54b498b1bbf81184504b90589242f51a0488f041"
+    }
+   ]
+  },
+  {
+   "id": "ambientcg_Plaster001",
+   "name": "Plaster 001",
+   "kind": "texture",
+   "for": [
+    "T-418"
+   ],
+   "use": "Clean modern render (alternative to Beige Wall 002)",
+   "source": "ambientCG",
+   "page": "https://ambientcg.com/a/Plaster001",
+   "author": "ambientCG",
+   "licence": "CC0-1.0",
+   "licence_page": "https://docs.ambientcg.com/license/",
+   "licence_checked": "2026-12-14",
+   "credit": "Created using Plaster 001 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License.",
+   "real_size_m": null,
+   "in_level": false,
+   "files": [
+    {
+     "role": "zip",
+     "file": "Plaster001_1K-JPG.zip",
+     "url": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+     "md5": null,
+     "size_bytes": 7414156,
+     "sha256": "944b4831016e42ace4a89422e4e7190912ca2f7fed6f561354c48ec7bb54d3a4"
+    }
+   ]
+  }
+ ]
+}

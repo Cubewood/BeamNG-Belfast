@@ -8,6 +8,8 @@
 Inputs:
   * every data/sources/*.json is one data source (new manifests need no code change).
   * STATIC_SOURCES below: non-data sources (MapNG, BeamNG assets, reference-only projects, Mapillary).
+  * data/assets/manifest.json (T-414): one credit line per third-party asset, under the id `assets`. All of them
+    go in CREDITS.md; only assets marked `in_level: true` go in the in-level credits.
 
 Attribution lines for a manifest, in this order, de-duplicated:
   1. `credits_required` (list of strings), 2. top-level `attribution_text` or `attribution`,
@@ -30,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES_DIR = ROOT / "data" / "sources"
+ASSETS_MANIFEST = ROOT / "data" / "assets" / "manifest.json"
 CREDITS_MD = ROOT / "CREDITS.md"
 DEFAULT_OUT_DIR = Path("H:/BelfastData/credits")
 
@@ -108,8 +111,32 @@ def manifest_lines(path: Path, data: dict) -> list[str]:
     return lines
 
 
-def load_sources(sources_dir: Path = SOURCES_DIR) -> list[dict]:
-    """[{id, lines, in_level}] for every manifest, then the static sources. Raises ManifestError."""
+def asset_source(path: Path = ASSETS_MANIFEST) -> dict | None:
+    """The `assets` source from the asset manifest, or None if there is none. Raises ManifestError."""
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManifestError(f"{path.name}: cannot read asset manifest ({exc})") from exc
+    assets = [a for a in data.get("assets", []) if isinstance(a, dict)]
+    if not assets:
+        return None
+    missing = [a.get("id", "?") for a in assets if not "".join(_strings(a.get("credit"))).strip()]
+    if missing:
+        raise ManifestError(f"{path.name}: no credit line for {', '.join(missing)}")
+    lines = _dedupe([a["credit"] for a in assets])
+    used = _dedupe([a["credit"] for a in assets if a.get("in_level")])
+    return {"id": "assets", "lines": lines, "in_level": False, "level_lines": used}
+
+
+def level_lines(src: dict) -> list[str]:
+    """The lines of one source that belong in the level's own credits."""
+    return src["lines"] if src["in_level"] else src.get("level_lines", [])
+
+
+def load_sources(sources_dir: Path = SOURCES_DIR, assets_manifest: Path | None = ASSETS_MANIFEST) -> list[dict]:
+    """[{id, lines, in_level}] for every manifest, the asset manifest, then the static sources. Raises ManifestError."""
     sources = []
     for path in sorted(sources_dir.glob("*.json")):
         try:
@@ -117,6 +144,9 @@ def load_sources(sources_dir: Path = SOURCES_DIR) -> list[dict]:
         except (OSError, json.JSONDecodeError) as exc:
             raise ManifestError(f"{path.name}: cannot read manifest ({exc})") from exc
         sources.append({"id": path.stem, "lines": manifest_lines(path, data), "in_level": True})
+    assets = asset_source(assets_manifest) if assets_manifest else None
+    if assets:
+        sources.append(assets)
     for item in STATIC_SOURCES:
         sources.append({"id": item["id"], "lines": [item["attribution"]], "in_level": item["in_level"]})
     return sources
@@ -124,7 +154,8 @@ def load_sources(sources_dir: Path = SOURCES_DIR) -> list[dict]:
 
 def render_block(sources: list[dict]) -> str:
     out = [BEGIN, "", "Every data source used by the project, with the attribution it requires. Generated from",
-           "`data/sources/*.json` and the static list in `pipeline/credits.py`.", ""]
+           "`data/sources/*.json`, `data/assets/manifest.json` (third-party assets) and the static list in",
+           "`pipeline/credits.py`.", ""]
     out.append("## Attribution lines")
     out.append("")
     for src in sources:
@@ -150,20 +181,20 @@ def update_credits_md(path: Path, block: str) -> None:
 def level_credit_text(sources: list[dict]) -> str:
     lines = ["Belfast map credits", ""]
     for src in sources:
-        if src["in_level"]:
-            lines += src["lines"]
+        lines += level_lines(src)
     return "\n".join(lines) + "\n"
 
 
 def info_credit_string(sources: list[dict]) -> str:
     """One line for info.json `description`."""
-    parts = [line for src in sources if src["in_level"] for line in src["lines"]]
+    parts = [line for src in sources for line in level_lines(src)]
     return "Credits: " + "; ".join(parts)
 
 
-def write_level_credits(level_dir: Path, sources_dir: Path = SOURCES_DIR) -> str:
+def write_level_credits(level_dir: Path, sources_dir: Path = SOURCES_DIR,
+                        assets_manifest: Path | None = ASSETS_MANIFEST) -> str:
     """Copy the in-level credits text into a level folder and return the info.json credit string."""
-    sources = load_sources(sources_dir)
+    sources = load_sources(sources_dir, assets_manifest)
     level_dir = Path(level_dir)
     level_dir.mkdir(parents=True, exist_ok=True)
     (level_dir / "credits.txt").write_text(level_credit_text(sources), encoding="utf-8", newline="\n")
@@ -173,12 +204,13 @@ def write_level_credits(level_dir: Path, sources_dir: Path = SOURCES_DIR) -> str
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--sources-dir", type=Path, default=SOURCES_DIR)
+    ap.add_argument("--assets-manifest", type=Path, default=ASSETS_MANIFEST)
     ap.add_argument("--credits-md", type=Path, default=CREDITS_MD)
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--no-write", action="store_true", help="list only; write nothing")
     args = ap.parse_args(argv)
     try:
-        sources = load_sources(args.sources_dir)
+        sources = load_sources(args.sources_dir, args.assets_manifest)
     except ManifestError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 2
