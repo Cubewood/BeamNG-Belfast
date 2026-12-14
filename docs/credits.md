@@ -5,6 +5,8 @@
 - `CREDITS.md`: the block between the `credits:begin` and `credits:end` markers is generated. Hand-written text outside the markers is kept.
 - In-level credits: `credits.txt` for the level folder, and a one-line string for `info.json`.
 
+Third-party assets (T-414) come from `data/assets/manifest.json`: every asset's `credit` line goes in `CREDITS.md` under `assets`, and only assets marked `in_level: true` go in the in-level credits. An asset with no credit line stops the run.
+
 A manifest with no `attribution_text`, `credits_required`, `attribution` or `licence` field stops the run (exit 2) and writes nothing.
 
 ```text

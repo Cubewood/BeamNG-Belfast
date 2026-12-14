@@ -1,6 +1,6 @@
 # Free asset survey (13 Nov 2026)
 
-First pass from web searches only. Nothing here has been downloaded or licence-checked on its own page yet; T-414 does that. The repo is public, so assets live in `H:\BelfastData\assets\` and git holds only a manifest (source URL, author, licence, hash) and credits.
+First pass from web searches only (13 Nov). T-414 checked each licence on its own page on 14 Dec 2026: see [Licence register](#licence-register-t-414-14-dec-2026) below. The repo is public, so assets live in `H:\BelfastData\assets\` and git holds only `data/assets/manifest.json` (source URL, author, licence, hash, credit line) and `CREDITS.md`.
 
 ## Licence rule
 
@@ -22,6 +22,33 @@ Use CC0 first, then CC-BY (credit in `CREDITS.md`). Reject NC, ND, "royalty free
 | Murals | No free 3D model or scan found | n/a | See below |
 
 Sources not searched directly but known to be CC0 and worth checking in T-414: Kenney, Quaternius, KayKit, Poly Haven, ambientCG.
+
+## Licence register (T-414, 14 Dec 2026)
+
+Each licence was read on the source's own page on 14 December 2026 (by script; pages that refused scripted reads are marked). Only CC0 and CC-BY assets may enter `data/assets/manifest.json`; `pipeline/assets.py check` enforces that, the credit lines, the hashes and that no asset file is tracked.
+
+| Candidate | Page read | Licence found | Verdict |
+|---|---|---|---|
+| Poly Haven | polyhaven.com/license | CC0 for every asset; credit not required | **Registered**: Red Bricks 04, Red Brick, Beige Wall 002, White Stucco 02, Roof Slates 03, Grey Roof 01 (1K JPG colour, OpenGL normal, roughness; MD5 matched the API) |
+| ambientCG | docs.ambientcg.com/license | CC0 1.0 for every asset; suggested credit text used | **Registered**: Plaster 001 (1K-JPG zip; holds NormalDX too) |
+| Kenney City Kit (Suburban), City Kit (Roads) | kenney.nl asset pages, kenney.nl/support, itch.io page | CC0 1.0 | Licence fine. Not registered: flat-colour low-poly style would look like toys beside BeamNG's PBR props in VR, and stock game content covers fences and trees |
+| Quaternius | quaternius.com/faq.html | Per kit: CC0 **or** the Quaternius QAL licence (no direct reselling) | Only kits marked CC0 on their own page may be registered; QAL is neither CC0 nor CC-BY. None registered (stylised) |
+| KayKit City Builder Bits | kaylousberg.itch.io/city-builder-bits | CC0 1.0 | Licence fine. Not registered (stylised low poly) |
+| BlendSwap UK street signs (blend 25807, colkaih) | blendswap.com/blend/25807 | CC0 1.0 | Licence fine. Not downloaded: a `.blend` (needs Blender to export), and T-409's signs already use stock poles. The same author lists CC0 "Pedestrian Railings", "Street Lights" and "Armco barrier sections", worth a look in T-417 |
+| Commons flags: Union Flag, Ulster Banner (the file now redirects to "Flag of Northern Ireland (1953–1972).svg", a rework by user Mamadou), Irish tricolour | Commons API metadata | Public domain, with an insignia notice. Not CC0 | Not registered: public domain is not one of the two allowed licences, and T-416 draws its own flags |
+| Sketchfab London telephone booth (Mahdi.G) | Sketchfab API model record | CC BY 4.0 | Licence fine with a credit. Not downloaded: low priority, K6 kiosks are rare in Belfast |
+| SketchUp 3D Warehouse UK bollards | Not read (the terms page needs JavaScript) | Unknown | Rejected without reading: stock bollards cover the need |
+| Unity UK Terraced Houses Pack Free | assetstore.unity.com page | Standard Unity Asset Store EULA | Rejected: not CC0 or CC-BY |
+| Free3D Regency terraces, CGTrader Huddersfield row | Not read (both sites refused scripted reads with a bot check) | Royalty free (13 Nov survey) | Rejected by the licence rule above |
+
+### Stock game content first
+
+`data/assets/stock.json` lists stock items from the game's own content zips (game build 312033) that later tasks can reference by path without copying: bollards, lamp posts, front-garden brick walls with railings, gates, pedestrian guard railing, flag poles, an animated flag mesh and pennant strings (a bunting base), bus shelters, litter bins, and stock red-brick, render, slate and tactile-paving textures. Shapes under `/art/` and `/assets/` are shared by every level. Shapes inside another level's zip (`/levels/...`) are mounted, but their materials belong to that level and probably need our own `*_cubewood` material entries; T-416 to T-418 test that in the game. The game has no UK pillar box, no pebbledash texture and no UK flag.
+
+```text
+uv run --no-project --python 3.12 --with requests python pipeline/assets.py fetch --pin   # download, verify MD5, pin SHA-256
+uv run --no-project --python 3.12 python pipeline/assets.py check --stock                  # the Done-when check
+```
 
 ## Murals: why not copy real ones
 
