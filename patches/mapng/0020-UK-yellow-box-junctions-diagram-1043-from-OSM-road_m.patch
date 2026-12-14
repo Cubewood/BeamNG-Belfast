@@ -1,0 +1,572 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cubewood <330162352+Cubewood@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:07:26 +0000
+Subject: [PATCH] UK yellow box junctions (diagram 1043) from OSM road_marking
+ ways
+
+OSM_FILTER and the Overpass query now ask for road_marking ways (query version 4). parseOverpassResponse keeps a closed way
+tagged road_marking=box_junction, or restriction + crosshatch with reason=junction or colour=yellow, as a road_marking
+feature; every other road_marking way is dropped as before. New services/ukYellowBoxes.js: isYellowBoxWay reads the tags;
+ukBoxPlan draws a 200 mm border inside the outline and 150 mm diagonals at 90 degrees, 2.0 m (shortest side under 9 m) or
+2.5 m apart, clipped to the outline. exportBeamNGLevel.js: for UK levels generateJunctionMarkingDecals adds them as
+uk_box_<b|h>_w<way id>_<n> DecalRoads in uk_solid_yellow_cubewood.
+
+diff --git a/services/exportBeamNGLevel.js b/services/exportBeamNGLevel.js
+index 79a3cc9..49d1b0d 100644
+--- a/services/exportBeamNGLevel.js
++++ b/services/exportBeamNGLevel.js
+@@ -127,9 +127,10 @@ import {
+   getWaterProfile,
+ } from './beamngBiomeCatalog.js';
+ import { resolveRegionalBiome } from './beamngRegion.js';
+-import { isUkRoadRules, ukJunctionContext, ukJunctionLines, ukLineLayers, ukLineNodes } from './ukRoadMarkings.js';
++import { isUkRoadRules, ukJunctionContext, ukJunctionLines, ukLineLayers, ukLineNodes, ukMarking } from './ukRoadMarkings.js';
+ import { ukSignFor, ukSignObjects } from './ukRoadSigns.js';
+ import { ukLaneLineLayers, ukLaneMarkingKey, ukLaneMarkingSpecs } from './ukLaneMarkings.js';
++import { BOX_BORDER_M, BOX_DIAGONAL_M, isYellowBoxWay, ukBoxPlan } from './ukYellowBoxes.js';
+ import { UK_CORNER_RADII } from './ukJunctions.js';
+ 
+ const BEAMNG_EXPORT_SERVICE_LOG = '[BeamNG Export Service]';
+@@ -6212,6 +6213,56 @@ function buildDeckPaths(terrainData, squareSize) {
+   return out;
+ }
+ 
++/**
++ * UK yellow box junctions (diagram 1043): for every closed way OSM maps as a box (isYellowBoxWay), a 200 mm border just
++ * inside the outline and 150 mm diagonals crossing at 90 degrees, clipped to the outline (ukBoxPlan), all in the
++ * uk_solid_yellow_cubewood paint. DecalRoads named uk_box_<b|h>_w<way id>_<n> (b border, h hatch); n counts the way's pieces,
++ * so a name is unique level-wide and the static check can tell which box a piece belongs to. A box with a corner outside
++ * the map's road margin is not painted (its outline is not the mapped one). services/ukYellowBoxes.js, docs/yellow_boxes.md.
++ */
++export function buildUkYellowBoxDecals(terrainData, squareSize) {
++  const out = [];
++  const { bounds } = terrainData;
++  const inside = (pt) => {
++    const u = (pt.lng - bounds.west) / (bounds.east - bounds.west);
++    const v = (bounds.north - pt.lat) / (bounds.north - bounds.south);
++    return u >= ROAD_EDGE_MARGIN && u <= 1 - ROAD_EDGE_MARGIN && v >= ROAD_EDGE_MARGIN && v <= 1 - ROAD_EDGE_MARGIN;
++  };
++  const border = ukMarking('solid_yellow', BOX_BORDER_M * 1000);
++  const diagonal = ukMarking('solid_yellow', BOX_DIAGONAL_M * 1000);
++  for (const f of terrainData.osmFeatures || []) {
++    if (f?.type !== 'road_marking' || !isYellowBoxWay(f.tags, f.geometry)) continue;
++    if (!f.geometry.every(inside)) continue;
++    const plan = ukBoxPlan(f.geometry.map((p) => geoToWorldPoint(p.lat, p.lng, terrainData, squareSize, 0)));
++    if (!plan.ok) {
++      console.warn(`[BeamNG Export] Yellow box ${f.id} not painted: ${plan.reason}`);
++      continue;
++    }
++    const id = String(f.id).replace(/[^0-9]/g, '') || '0';
++    const counts = { b: 0, h: 0 };
++    const draw = (kind, a, b, look, renderPriority) => {
++      // (a node every 4 m at most, so the paint follows the ground)
++      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
++      const nodes = [];
++      for (let i = 0; i <= steps; i++) {
++        const x = a[0] + (b[0] - a[0]) * i / steps; const y = a[1] + (b[1] - a[1]) * i / steps;
++        nodes.push([
++          Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000,
++          Math.round((getTerrainHeightAtWorldXY(x, y, terrainData, squareSize) + 0.1) * 1000) / 1000, look.width,
++        ]);
++      }
++      counts[kind] += 1;
++      const decal = makeRoadDecal(nodes, sanitizeBeamNGObjectName(`uk_box_${kind}_w${id}_${counts[kind]}`), 'junction_markings', {
++        material: look.material, textureLength: look.textureLength, renderPriority, breakAngle: 1,
++      });
++      if (decal) out.push(decal);
++    };
++    for (const [a, b] of plan.border) draw('b', a, b, border, 1);
++    for (const [a, b] of plan.diagonals) draw('h', a, b, diagonal, 2);
++  }
++  return out;
++}
++
+ /**
+  * Build stop-line and crosswalk DecalRoads from OSM point features.
+  *
+@@ -6479,6 +6530,8 @@ export function generateJunctionMarkingDecals(terrainData, squareSize, { carriag
+     stopCount++;
+   }
+ 
++  // (UK roads: the yellow boxes OSM maps, services/ukYellowBoxes.js)
++  if (isUkRoadRules(terrainData.roadRules)) decals.push(...buildUkYellowBoxDecals(terrainData, squareSize));
+   if (decals.length > 0) {
+     console.log(`[BeamNG Export] Junction markings: ${stopCount} stop bars, ${crossingCount} crosswalks`);
+   }
+diff --git a/services/osm.js b/services/osm.js
+index 983ce63..b8ff906 100644
+--- a/services/osm.js
++++ b/services/osm.js
+@@ -6,6 +6,7 @@ import {
+ import { fetchOsmFromManifest, fetchOsmFromTiles, getOsmTileManifest, planTileSources } from "./osmTiles.js";
+ import { isRacingTrackLine } from "./roadWidth.js";
+ import { isGateBarrier } from "./gates.js";
++import { isYellowBoxWay } from "./ukYellowBoxes.js";
+ import {
+   OVERTURE_ATTRIBUTION, OVERTURE_RELEASE, fetchOsmFromOverture, fetchOvertureBuildingRecords, mergeOvertureBuildings,
+ } from "./overtureTiles.js";
+@@ -478,6 +479,10 @@ export const parseOverpassResponse = (data, bounds) => {
+     } else if (!consumedWayIds.has(id) && tags.man_made === "pier" && !tags.building && !isClosedRing(w.nodes)) {
+       // A pier mapped as a line (an area stays land use): a deck over the water.
+       rawFeatures.push({ id: id.toString(), type: "pier", geometry: w.nodes, tags });
++    } else if (!consumedWayIds.has(id) && tags.road_marking && !getFeatureType(tags)) {
++      // A yellow box junction mapped as a closed way (road_marking=box_junction, or restriction + crosshatch): the paint
++      // follows its outline (ukYellowBoxes.js). Any other road_marking way is no feature we use, as before.
++      if (isYellowBoxWay(tags, w.nodes)) rawFeatures.push({ id: id.toString(), type: "road_marking", geometry: w.nodes, tags });
+     } else if (!consumedWayIds.has(id)) {
+       const type = getFeatureType(tags);
+       if (type) {
+diff --git a/services/overpassQuery.js b/services/overpassQuery.js
+index 291ccac..a33e0ed 100644
+--- a/services/overpassQuery.js
++++ b/services/overpassQuery.js
+@@ -6,7 +6,7 @@
+  * Bump OVERPASS_QUERY_VERSION whenever the query changes: it is part of the
+  * Worker's cache key, so stale answers to an old query are never served.
+  */
+-export const OVERPASS_QUERY_VERSION = 3;   // 2: traffic_calming nodes; 3: food, drink and lodging nodes
++export const OVERPASS_QUERY_VERSION = 4;   // 2: traffic_calming nodes; 3: food, drink and lodging nodes; 4: road_marking ways
+ 
+ // Public Overpass mirrors (volunteer-run; any of them may be down).
+ export const OVERPASS_ENDPOINTS = [
+@@ -70,7 +70,7 @@ export const OSM_FILTER = {
+   wayKeys: [
+     'highway', 'building', 'waterway', 'barrier', 'aeroway', 'man_made', 'public_transport',
+     'power', 'military', 'historic', 'tourism', 'amenity', 'landuse', 'natural', 'leisure',
+-    'water', 'wetland', 'surface', 'landcover', 'golf',
++    'water', 'wetland', 'surface', 'landcover', 'golf', 'road_marking',
+   ],
+   wayTags: [['area', 'yes'], ['natural', 'tree_row']],
+   relationKeys: [
+diff --git a/services/ukYellowBoxes.js b/services/ukYellowBoxes.js
+new file mode 100644
+index 0000000..cf023fc
+--- /dev/null
++++ b/services/ukYellowBoxes.js
+@@ -0,0 +1,198 @@
++// UK yellow box junctions (diagram 1043), placed from the OSM ways that map them (I-009). Pure geometry, no imports:
++//   isYellowBoxWay(tags, nodes)   whether an OSM way is a mapped box (the tag schemes below)
++//   ukBoxPlan(ring)               the paint for one box outline: a border and the crossing diagonals, clipped to it
++// Dimensions are rules/uk_markings.yaml yellow_box_1043 (TSM 5 8.1, SR 1997/386 Schedule 6 diagrams 1043 and 1044):
++// border 200 mm, diagonals 150 mm, 2.0 m apart when the shortest side is under 9 m, 2.5 m from 9 m, crossing at 90 degrees.
++// How it is drawn and why: docs/yellow_boxes.md.
++
++export const BOX_BORDER_M = 0.2;
++export const BOX_DIAGONAL_M = 0.15;
++export const BOX_SPACING_NARROW_M = 2.0;
++export const BOX_SPACING_WIDE_M = 2.5;
++export const BOX_WIDE_FROM_M = 9;           // shortest side at or above this: the wide spacing
++export const BOX_CROSS_ANGLE_DEG = 90;      // the GB aim; NI allows 60 to 120
++export const BOX_MIN_AREA_M2 = 4;           // smaller than 2 m x 2 m is not a box (GB minimum 3 m x 2 m)
++const MIN_DIAGONAL_M = 0.25;                // a corner scrap shorter than this is not drawn
++const MAX_MITRE_M = 0.3;                    // how far a sharp corner's inset vertex may sit from the outline vertex
++
++const lc = (v) => String(v ?? '').trim().toLowerCase();
++
++/**
++ * A mapped yellow box: a closed way (4 or more nodes, first = last) tagged
++ *   road_marking=box_junction, or
++ *   road_marking=restriction + pattern=crosshatch with reason=junction or colour=yellow (a reason other than junction rules it out).
++ * Plain crosshatch (no reason, no colour), stripes, `yes`/`no` and open ways are not boxes.
++ */
++export function isYellowBoxWay(tags = {}, nodes = []) {
++  if (tags.highway) return false;
++  if (!Array.isArray(nodes) || nodes.length < 4) return false;
++  const a = nodes[0]; const z = nodes[nodes.length - 1];
++  if (!(a.lat === z.lat && a.lng === z.lng)) return false;
++  const mark = lc(tags.road_marking);
++  if (mark === 'box_junction') return true;
++  if (mark !== 'restriction' || lc(tags.pattern) !== 'crosshatch') return false;
++  const reason = lc(tags.reason);
++  if (reason) return reason === 'junction';
++  return lc(tags.colour) === 'yellow';
++}
++
++/** The diagonals' spacing for a box whose shortest side is `shortSideM` (rules/uk_markings.yaml diagonal_spacing_mm). */
++export const ukBoxSpacingM = (shortSideM) => (shortSideM < BOX_WIDE_FROM_M ? BOX_SPACING_NARROW_M : BOX_SPACING_WIDE_M);
++
++const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
++
++function convexHull(points) {
++  const pts = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
++  const lower = [];
++  for (const p of pts) {
++    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
++    lower.push(p);
++  }
++  const upper = [];
++  for (let i = pts.length - 1; i >= 0; i--) {
++    const p = pts[i];
++    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
++    upper.push(p);
++  }
++  return lower.slice(0, -1).concat(upper.slice(0, -1));
++}
++
++/** The smallest-area bounding rectangle of the points: { angle (its long axis, radians), long, short, centre }. */
++function minAreaRect(points) {
++  const hull = convexHull(points);
++  let best = null;
++  for (let i = 0; i < hull.length; i++) {
++    const a = hull[i]; const b = hull[(i + 1) % hull.length];
++    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
++    const c = Math.cos(ang); const s = Math.sin(ang);
++    let u0 = Infinity; let u1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
++    for (const p of hull) {
++      const u = p[0] * c + p[1] * s; const v = -p[0] * s + p[1] * c;
++      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
++    }
++    const w = u1 - u0; const h = v1 - v0;
++    if (!best || w * h < best.area - 1e-9) {
++      const mu = (u0 + u1) / 2; const mv = (v0 + v1) / 2;
++      best = { area: w * h, along: w >= h, w, h, ang, centre: [mu * c - mv * s, mu * s + mv * c] };
++    }
++  }
++  if (!best) return null;
++  return {
++    angle: best.along ? best.ang : best.ang + Math.PI / 2, long: Math.max(best.w, best.h), short: Math.min(best.w, best.h), centre: best.centre,
++  };
++}
++
++const signedArea = (r) => r.reduce((sum, p, i) => { const q = r[(i + 1) % r.length]; return sum + (p[0] * q[1] - q[0] * p[1]); }, 0) / 2;
++
++function segmentsCross(p1, p2, p3, p4) {
++  const d1 = cross(p3, p4, p1); const d2 = cross(p3, p4, p2); const d3 = cross(p1, p2, p3); const d4 = cross(p1, p2, p4);
++  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
++}
++
++function isSimple(ring) {
++  const n = ring.length;
++  for (let i = 0; i < n; i++) {
++    for (let j = i + 1; j < n; j++) {
++      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
++      if (segmentsCross(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return false;
++    }
++  }
++  return true;
++}
++
++/** The ring (counter-clockwise) moved `d` inward, corners mitred; a sharp corner's vertex is held within MAX_MITRE_M of the corner. */
++function insetRing(ring, d) {
++  const n = ring.length;
++  const norm = ring.map((p, i) => {
++    const q = ring[(i + 1) % n];
++    const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
++    return [(p[1] - q[1]) / len, (q[0] - p[0]) / len];   // left of the edge, inward for a counter-clockwise ring
++  });
++  return ring.map((p, i) => {
++    const n0 = norm[(i + n - 1) % n]; const n1 = norm[i];
++    const bis = [n0[0] + n1[0], n0[1] + n1[1]];
++    const k = 1 + n0[0] * n1[0] + n0[1] * n1[1];           // 2 cos^2(half the turn)
++    let move;
++    if (k < 1e-6) move = [n1[0] * d, n1[1] * d];
++    else {
++      move = [bis[0] * d / k, bis[1] * d / k];
++      const m = Math.hypot(move[0], move[1]);
++      if (m > MAX_MITRE_M) move = [move[0] * MAX_MITRE_M / m, move[1] * MAX_MITRE_M / m];
++    }
++    return [p[0] + move[0], p[1] + move[1]];
++  });
++}
++
++/** The stretches of the infinite line { x : x.n = t } inside the ring (even-odd), as [[a, b]] ordered along `dir`. */
++function clipLine(ring, n, dir, t) {
++  const hits = [];
++  for (let i = 0; i < ring.length; i++) {
++    const a = ring[i]; const b = ring[(i + 1) % ring.length];
++    const ta = a[0] * n[0] + a[1] * n[1] - t; const tb = b[0] * n[0] + b[1] * n[1] - t;
++    if ((ta < 0) === (tb < 0)) continue;
++    const f = ta / (ta - tb);
++    hits.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
++  }
++  hits.sort((p, q) => (p[0] * dir[0] + p[1] * dir[1]) - (q[0] * dir[0] + q[1] * dir[1]));
++  const out = [];
++  for (let i = 0; i + 1 < hits.length; i += 2) out.push([hits[i], hits[i + 1]]);
++  return out;
++}
++
++/**
++ * The paint for a box outline `ring` ([[x, y], ...] in metres, open or closed, either direction).
++ * { ok: false, reason } when it is no box we can paint (fewer than 3 corners, under 4 m2, crossing itself, inset gone);
++ * else { ok, ring (counter-clockwise), inset (the border's centre line, half a border width inside the outline), border
++ * [[a, b]] (one stretch per outline edge), diagonals [[a, b]] (clipped to the inset, so each ends under the border),
++ * spacing, short, long, angle (the box's long axis, degrees), area, insetArea }.
++ */
++export function ukBoxPlan(ringIn) {
++  let ring = ringIn.map((p) => [Number(p[0]), Number(p[1])]);
++  if (ring.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return { ok: false, reason: 'not finite' };
++  const dedup = [];
++  for (const p of ring) {
++    const q = dedup[dedup.length - 1];
++    if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6) dedup.push(p);
++  }
++  if (dedup.length > 1 && Math.hypot(dedup[0][0] - dedup[dedup.length - 1][0], dedup[0][1] - dedup[dedup.length - 1][1]) <= 1e-6) dedup.pop();
++  ring = dedup;
++  if (ring.length < 3) return { ok: false, reason: 'fewer than 3 corners' };
++  if (signedArea(ring) < 0) ring.reverse();
++  const area = signedArea(ring);
++  if (area < BOX_MIN_AREA_M2) return { ok: false, reason: `area ${area.toFixed(1)} m2 is under ${BOX_MIN_AREA_M2} m2` };
++  if (!isSimple(ring)) return { ok: false, reason: 'the outline crosses itself' };
++  const rect = minAreaRect(ring);
++  if (!rect) return { ok: false, reason: 'no bounding rectangle' };
++  const inset = insetRing(ring, BOX_BORDER_M / 2);
++  const insetArea = signedArea(inset);
++  if (!(insetArea > 0) || !isSimple(inset)) return { ok: false, reason: 'the border does not fit inside the outline' };
++
++  const border = [];
++  for (let i = 0; i < inset.length; i++) {
++    const a = inset[i]; const b = inset[(i + 1) % inset.length];
++    const o = ring[(i + 1) % ring.length]; const p = ring[i];
++    const kept = (b[0] - a[0]) * (o[0] - p[0]) + (b[1] - a[1]) * (o[1] - p[1]) > 0;    // an edge turned round by the inset has collapsed
++    if (kept && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.05) border.push([a, b]);
++  }
++
++  const spacing = ukBoxSpacingM(rect.short);
++  const diagonals = [];
++  for (const sign of [1, -1]) {
++    const ang = rect.angle + sign * (BOX_CROSS_ANGLE_DEG / 2) * Math.PI / 180;
++    const dir = [Math.cos(ang), Math.sin(ang)];
++    const n = [-dir[1], dir[0]];
++    const base = rect.centre[0] * n[0] + rect.centre[1] * n[1];      // a line of each family runs through the box's centre
++    const proj = inset.map((p) => p[0] * n[0] + p[1] * n[1]);
++    const lo = Math.min(...proj); const hi = Math.max(...proj);
++    for (let k = Math.ceil((lo - base) / spacing); base + k * spacing <= hi; k++) {
++      const t = base + k * spacing;
++      for (const [a, b] of clipLine(inset, n, dir, t)) {
++        if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_DIAGONAL_M) diagonals.push([a, b]);
++      }
++    }
++  }
++  return {
++    ok: true, ring, inset, border, diagonals, spacing, short: rect.short, long: rect.long,
++    angle: ((rect.angle * 180 / Math.PI) % 180 + 180) % 180, area, insetArea,
++  };
++}
+diff --git a/tests/ukYellowBoxes.test.mjs b/tests/ukYellowBoxes.test.mjs
+new file mode 100644
+index 0000000..556f5ea
+--- /dev/null
++++ b/tests/ukYellowBoxes.test.mjs
+@@ -0,0 +1,222 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++
++import { generateJunctionMarkingDecals } from '../services/exportBeamNGLevel.js';
++import { OSM_FILTER } from '../services/overpassQuery.js';
++import { parseOverpassResponse } from '../services/osm.js';
++import { isYellowBoxWay, ukBoxPlan, ukBoxSpacingM } from '../services/ukYellowBoxes.js';
++
++const ll = (lat, lng) => ({ lat, lng });
++const ring = (...pts) => [...pts.map(([lat, lng]) => ll(lat, lng)), ll(pts[0][0], pts[0][1])];
++const SQUARE = ring([0, 0], [0, 1], [1, 1], [1, 0]);
++
++test('which OSM tags make a yellow box', () => {
++  const box = (tags, nodes = SQUARE) => isYellowBoxWay(tags, nodes);
++  // accepted
++  assert.equal(box({ road_marking: 'box_junction' }), true);
++  assert.equal(box({ road_marking: 'box_junction', note: 'mapped for imagery alignment' }), true);
++  assert.equal(box({ road_marking: 'restriction', pattern: 'crosshatch', reason: 'junction' }), true);
++  assert.equal(box({ road_marking: 'restriction', pattern: 'crosshatch', reason: 'junction', colour: 'yellow' }), true);
++  assert.equal(box({ road_marking: 'restriction', pattern: 'crosshatch', colour: 'yellow' }), true);
++  assert.equal(box({ road_marking: 'Restriction', pattern: 'Crosshatch', colour: 'Yellow' }), true, 'case does not matter');
++  // rejected: plain crosshatch (no reason, no colour), stripes, yes/no, another reason, the wrong kind of way
++  assert.equal(box({ road_marking: 'restriction', pattern: 'crosshatch' }), false, 'plain crosshatch is a hatched area, not a box');
++  assert.equal(box({ road_marking: 'restriction', pattern: 'stripes', reason: 'junction', colour: 'yellow' }), false);
++  assert.equal(box({ road_marking: 'restriction', reason: 'junction', colour: 'yellow' }), false, 'no pattern');
++  assert.equal(box({ road_marking: 'restriction', pattern: 'crosshatch', reason: 'bus_stop', colour: 'yellow' }), false);
++  assert.equal(box({ road_marking: 'yes' }), false);
++  assert.equal(box({ road_marking: 'no' }), false);
++  assert.equal(box({ road_marking: 'solid_stop_line' }), false);
++  assert.equal(box({}), false);
++  assert.equal(box({ highway: 'residential', road_marking: 'box_junction' }), false, 'a road with a marking tag is a road');
++  assert.equal(box({ road_marking: 'box_junction' }, SQUARE.slice(0, 4)), false, 'an open way is not an outline');
++  assert.equal(box({ road_marking: 'box_junction' }, SQUARE.slice(0, 3)), false);
++  assert.equal(box({ road_marking: 'box_junction' }, []), false);
++});
++
++test('the Overpass filter asks for road_marking ways', () => {
++  assert.ok(OSM_FILTER.wayKeys.includes('road_marking'));
++});
++
++const way = (id, tags, pts, extra = {}) => ({ type: 'way', id, tags, geometry: pts.map(([lat, lon]) => ({ lat, lon })), ...extra });
++const B = { south: 54.59, west: -5.95, north: 54.61, east: -5.92 };
++const sq = [[54.6000, -5.9360], [54.6000, -5.9358], [54.6002, -5.9358], [54.6002, -5.9360], [54.6000, -5.9360]];
++
++test('the parser keeps a mapped box as a road_marking feature and nothing else out of a road_marking way', () => {
++  const f = parseOverpassResponse({
++    elements: [
++      way(1, { road_marking: 'box_junction' }, sq),
++      way(2, { road_marking: 'restriction', pattern: 'crosshatch', reason: 'junction', colour: 'yellow' }, sq.map(([a, b]) => [a + 0.0003, b])),
++      way(3, { road_marking: 'restriction', pattern: 'crosshatch' }, sq.map(([a, b]) => [a - 0.0004, b])),     // plain crosshatch
++      way(4, { road_marking: 'restriction', pattern: 'stripes' }, sq.map(([a, b]) => [a - 0.0008, b])),
++      way(5, { road_marking: 'box_junction' }, sq.slice(0, 4)),                                                // open
++      way(6, { highway: 'residential', road_marking: 'yes' }, [[54.6005, -5.94], [54.6005, -5.93]]),
++      way(7, { road_marking: 'box_junction', building: 'yes' }, sq),                                           // a building that is also tagged
++    ],
++  }, B);
++  const marks = f.filter((x) => x.type === 'road_marking');
++  assert.deepEqual(marks.map((x) => x.id).sort(), ['1', '2']);
++  assert.equal(marks[0].geometry.length, 5);
++  // nothing else was made out of them: the road is a road, the building a building, the rest nothing
++  assert.deepEqual(f.filter((x) => x.type !== 'road_marking').map((x) => `${x.id}:${x.type}`).sort(), ['6_seg_0:road', '7:building']);
++});
++
++test('the parser clips a box to the map like any polygon, and drops one that is outside it', () => {
++  const f = parseOverpassResponse({ elements: [way(1, { road_marking: 'box_junction' }, sq)] }, { ...B, west: -5.9359 });
++  const g = f.find((x) => x.type === 'road_marking').geometry;
++  assert.ok(g.every((p) => p.lng >= -5.9359 - 1e-9));
++  assert.equal(parseOverpassResponse({ elements: [way(1, { road_marking: 'box_junction' }, sq)] }, { ...B, west: -5.9, east: -5.89 }).length, 0);
++});
++
++// ---- the plan
++
++const rect = (w, h, angle = 0, cx = 0, cy = 0) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => [
++  cx + x * Math.cos(angle) - y * Math.sin(angle), cy + x * Math.sin(angle) + y * Math.cos(angle)]);
++const len = (s) => Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]);
++const sum = (list) => list.reduce((t, s) => t + len(s), 0);
++const dirDeg = (s) => ((Math.atan2(s[1][1] - s[0][1], s[1][0] - s[0][0]) * 180 / Math.PI) % 180 + 180) % 180;
++const inPoly = (p, poly) => {
++  let c = false;
++  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
++    if ((poly[i][1] > p[1]) !== (poly[j][1] > p[1]) && p[0] < ((poly[j][0] - poly[i][0]) * (p[1] - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
++  }
++  return c;
++};
++const distToEdges = (p, poly) => Math.min(...poly.map((a, i) => {
++  const b = poly[(i + 1) % poly.length];
++  const dx = b[0] - a[0]; const dy = b[1] - a[1];
++  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
++  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
++}));
++
++test('spacing: 2.0 m when the shortest side is under 9 m, 2.5 m from 9 m', () => {
++  assert.equal(ukBoxSpacingM(8.99), 2.0);
++  assert.equal(ukBoxSpacingM(9), 2.5);
++  assert.equal(ukBoxPlan(rect(20, 8)).spacing, 2.0);
++  assert.equal(ukBoxPlan(rect(20, 9)).spacing, 2.5);
++  assert.equal(ukBoxPlan(rect(9.5, 30, 0.4)).spacing, 2.5, 'the shortest side, whatever the box points at');
++});
++
++test('a rectangle: four border stretches half a border width inside, diagonals at 45 degrees crossing at 90', () => {
++  const p = ukBoxPlan(rect(16, 8));
++  assert.equal(p.ok, true);
++  assert.equal(p.border.length, 4);
++  assert.ok(Math.abs(p.short - 8) < 1e-6 && Math.abs(p.long - 16) < 1e-6);
++  // the border's centre line is 0.1 m inside the outline: a 15.8 x 7.8 rectangle
++  assert.ok(Math.abs(sum(p.border) - 2 * (15.8 + 7.8)) < 1e-6);
++  for (const [a, b] of p.border) for (const q of [a, b]) assert.ok(Math.abs(distToEdges(q, p.ring) - 0.1) < 1e-6);
++  // diagonals: every one at 45 or 135 degrees to the long axis, ends on the border's centre line, the middle inside
++  const dirs = new Set(p.diagonals.map((s) => Math.round(dirDeg(s))));
++  assert.deepEqual([...dirs].sort((a, b) => a - b), [45, 135]);
++  for (const s of p.diagonals) {
++    for (const q of s) assert.ok(Math.abs(distToEdges(q, p.ring) - 0.1) < 1e-6, 'ends under the border, not past it');
++    assert.ok(inPoly([(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2], p.ring));
++  }
++  // the rule's spacing: parallel diagonals 2 m apart; paint length per family = area / spacing
++  const fam = (d) => p.diagonals.filter((s) => Math.round(dirDeg(s)) === d);
++  const off = (s, d) => { const a = d * Math.PI / 180; return -s[0][0] * Math.sin(a) + s[0][1] * Math.cos(a); };
++  for (const d of [45, 135]) {
++    const o = [...new Set(fam(d).map((s) => off(s, d).toFixed(6)))].map(Number).sort((a, b) => a - b);
++    for (let i = 1; i < o.length; i++) assert.ok(Math.abs(o[i] - o[i - 1] - 2.0) < 1e-6, `${d}: ${o[i] - o[i - 1]}`);
++    assert.ok(Math.abs(sum(fam(d)) - p.insetArea / 2) / (p.insetArea / 2) < 0.03, `family ${d} paints ${sum(fam(d))} m of ${p.insetArea / 2}`);
++  }
++});
++
++test('a box that points any way round is painted the same', () => {
++  const a = ukBoxPlan(rect(14, 7));
++  const b = ukBoxPlan(rect(14, 7, 0.6, 1234.5, -987.25));
++  const c = ukBoxPlan(rect(14, 7, 0.6, 1234.5, -987.25).reverse());           // clockwise
++  const d = ukBoxPlan([...rect(14, 7, 0.6, 1234.5, -987.25), rect(14, 7, 0.6, 1234.5, -987.25)[0]]);  // closed with the repeated point
++  for (const q of [b, c, d]) {
++    assert.equal(q.ok, true);
++    assert.equal(q.border.length, 4);
++    assert.equal(q.diagonals.length, a.diagonals.length);
++    assert.ok(Math.abs(sum(q.diagonals) - sum(a.diagonals)) < 1e-6);
++    assert.ok(Math.abs(q.angle - 34.377) < 0.01, `${q.angle}`);     // 0.6 rad
++  }
++  // ... and at 90 degrees to each other, 45 degrees off the long axis
++  const ang = new Set(b.diagonals.map((s) => Math.round(dirDeg(s))));
++  assert.deepEqual([...ang].sort((x, y) => x - y), [79, 169]);
++});
++
++test('a concave box is clipped to its outline: no diagonal leaves it', () => {
++  const L = [[0, 0], [14, 0], [14, 5], [5, 5], [5, 12], [0, 12]];
++  const p = ukBoxPlan(L);
++  assert.equal(p.ok, true);
++  assert.equal(p.border.length, 6);
++  assert.ok(p.diagonals.length > 10);
++  for (const s of p.diagonals) {
++    for (let k = 0; k <= 10; k++) {
++      const q = [s[0][0] + (s[1][0] - s[0][0]) * k / 10, s[0][1] + (s[1][1] - s[0][1]) * k / 10];
++      assert.ok(inPoly(q, p.ring) || distToEdges(q, p.ring) < 0.11, `a diagonal leaves the outline at ${q}`);
++    }
++  }
++  // paint length: two families, each area / spacing (this box's shortest side is 12 m: 2.5 m)
++  assert.equal(p.spacing, 2.5);
++  assert.ok(Math.abs(sum(p.diagonals) - 2 * p.insetArea / p.spacing) / p.insetArea < 0.03, `${sum(p.diagonals)} of ${2 * p.insetArea / p.spacing}`);
++});
++
++test('what is not painted: too small, a bow tie, a line', () => {
++  assert.equal(ukBoxPlan(rect(1.5, 1.5)).ok, false);
++  assert.equal(ukBoxPlan([[0, 0], [10, 10], [10, 0], [0, 10]]).ok, false);
++  assert.equal(ukBoxPlan([[0, 0], [10, 0], [20, 0]]).ok, false);
++  assert.equal(ukBoxPlan([[0, 0], [10, 0]]).ok, false);
++  assert.equal(ukBoxPlan(rect(4, 2)).ok, true, 'the smallest a GB box can be (3 x 2 m) is painted');
++});
++
++// ---- the export
++
++const SQUARE_SIZE = 2;
++const W = 256;
++const CENTER = { lat: 54.6, lng: -5.9357 };
++const mPerLat = 111320;
++const mPerLng = 111320 * Math.cos((CENTER.lat * Math.PI) / 180);
++const tdata = (osmFeatures, roadRules = { countryCode: 'GB', countryName: 'United Kingdom', region: 'Europe', leftHandTraffic: true }) => {
++  const halfM = (W * SQUARE_SIZE) / 2;
++  return {
++    width: W, height: W, heightMap: new Float32Array(W * W).fill(5), minHeight: 5, roadRules,
++    bounds: { north: CENTER.lat + halfM / mPerLat, south: CENTER.lat - halfM / mPerLat, east: CENTER.lng + halfM / mPerLng, west: CENTER.lng - halfM / mPerLng },
++    osmFeatures,
++  };
++};
++const xy2ll = (pts, dx = 0, dy = 0) => pts.map(([x, y]) => ({ lat: CENTER.lat + (y + dy) / mPerLat, lng: CENTER.lng + (x + dx) / mPerLng }));
++const closed = (g) => [...g, g[0]];
++const road = { id: 'r1', type: 'road', tags: { highway: 'residential' }, geometry: xy2ll([[-100, 40], [100, 40]]) };
++const markFeature = (id, rectXy, tags = { road_marking: 'box_junction' }) => ({ id, type: 'road_marking', tags, geometry: closed(xy2ll(rectXy)) });
++const boxes = (decals) => decals.filter((d) => /^uk_box_/.test(d.name));
++
++test('export: a UK level paints the border and the hatch inside a mapped box; Ireland and a plain road do not', () => {
++  const decals = generateJunctionMarkingDecals(tdata([road, markFeature('623116761', rect(14, 8, 0.3))]), SQUARE_SIZE);
++  const b = boxes(decals);
++  const border = b.filter((d) => /^uk_box_b_w623116761_\d+$/.test(d.name));
++  const hatch = b.filter((d) => /^uk_box_h_w623116761_\d+$/.test(d.name));
++  assert.equal(border.length, 4);
++  assert.ok(hatch.length >= 10, `${hatch.length} diagonals`);
++  assert.equal(border.length + hatch.length, b.length);
++  assert.ok(b.every((d) => d.material === 'uk_solid_yellow_cubewood' && d.textureLength === 2 && d.name.length <= 48));
++  assert.ok(border.every((d) => Math.abs(d.nodes[0][3] - 0.2 / 0.75) < 1e-3), '200 mm of paint in a 75 % texture');
++  assert.ok(hatch.every((d) => Math.abs(d.nodes[0][3] - 0.15 / 0.75) < 1e-3), '150 mm');
++  assert.ok(b.every((d) => d.__parent === 'junction_markings'));
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length, 'unique names');
++  // the border runs round the outline, 0.1 m inside
++  const world = (g) => g;   // (world metres are measured from the map's centre: x east, y north)
++  const nodes = border.flatMap((d) => d.nodes.map((n) => [n[0], n[1]]));
++  const outline = rect(14, 8, 0.3);
++  for (const n of nodes) assert.ok(Math.abs(distToEdges(n, world(outline)) - 0.1) < 0.01, `${distToEdges(n, outline)}`);
++
++  assert.equal(boxes(generateJunctionMarkingDecals(tdata([road, markFeature('1', rect(14, 8))], { countryCode: 'IE', region: 'Europe', leftHandTraffic: true }), SQUARE_SIZE)).length, 0);
++  assert.equal(boxes(generateJunctionMarkingDecals(tdata([road]), SQUARE_SIZE)).length, 0);
++});
++
++test('export: two boxes keep unique names; a box past the map margin or not a box is not painted', () => {
++  const td = tdata([
++    road, markFeature('11', rect(12, 6, 0, -30, 0)), markFeature('12', rect(12, 6, 0, 30, 0), { road_marking: 'restriction', pattern: 'crosshatch', colour: 'yellow' }),
++    markFeature('13', rect(12, 6, 0, 246, 0)),                                                    // across the road margin (0.015 of 512 m: the edge is at 256, the margin at 248.3)
++    markFeature('14', rect(12, 6, 0, 0, -50), { road_marking: 'restriction', pattern: 'crosshatch' }),   // plain crosshatch
++    markFeature('15', rect(1, 1, 0, 0, 50)),                                                      // too small
++  ]);
++  const decals = generateJunctionMarkingDecals(td, SQUARE_SIZE);
++  const ids = new Set(boxes(decals).map((d) => d.name.match(/_w(\d+)_/)[1]));
++  assert.deepEqual([...ids].sort(), ['11', '12']);
++  assert.equal(new Set(decals.map((d) => d.name)).size, decals.length);
++});

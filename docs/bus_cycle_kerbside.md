@@ -38,9 +38,9 @@ Speed comes from `maxspeed` (`ukSpeedMph`, 30 mph when unmapped). The layers are
 
 Not drawn (legends need textures; they are a follow-up): the BUS LANE legend (1048), the cycle symbol (1057), the lane's start taper (1010) and the change to a broken line at side roads, bus-stop interruptions, the yellow lines' transverse end marks, kerb blips.
 
-## Yellow boxes: not implemented
+## Yellow boxes
 
-OSM has an established tag for a box junction: `road_marking=restriction` with `pattern=crosshatch`, `reason=junction`, `colour=yellow` (OSM wiki, Key:road_marking; its example photograph is a Belfast box junction). MapNG's Overpass filter does not fetch `road_marking`, so none of the pinned cuts (`slice`, `city_south`, `full`) can say whether Belfast has any mapped. No box was placed and no box is invented here. To do it: widen the extract to `road_marking=*` (a task of its own, one Overpass query per area), and place boxes from mapped features only; a box without one needs an entry in `data/overrides/` naming its evidence (never Google Maps content). The materials `uk_box_hatch_1043_cubewood` and `uk_box_hatch_1043_wide_cubewood` and the rule `yellow_box_1043` exist already.
+Done in I-009 (MapNG patch 0020): `docs/yellow_boxes.md`. The `road_marking` ways are now in the pinned cuts (one box in Belfast, in `full` only), the paint is diagram 1043 drawn as lines in `uk_solid_yellow_cubewood`, and the check runs as part of `--only lanemarks`.
 
 ## Evidence for the tags
 

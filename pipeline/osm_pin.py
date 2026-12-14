@@ -41,7 +41,7 @@ MANIFEST_PATH = ROOT / "data" / "sources" / "osm.json"
 
 GEOFABRIK_URL = "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf"
 USER_AGENT = "BeamNGBelfast-osm-pin/1.0 (one download of a public extract; see docs/osm_pin.md)"
-CUT_RECIPE = 1          # bump when the selection or the output shape changes (the MapNG-facing cut only)
+CUT_RECIPE = 2          # (2: road_marking ways, I-009) bump when the selection or the output shape changes (the MapNG-facing cut only)
 CROSSINGS_RECIPE = 1    # same for the side file of crossing nodes (not for MapNG; see crossing_matches)
 CUT_MARGIN_M = 100.0    # ground metres added to every side of a square's bounds
 METRES_PER_DEGREE = 111_320.0
@@ -58,7 +58,7 @@ BUSINESS_NODES = (
 WAY_KEYS = [
     "highway", "building", "waterway", "barrier", "aeroway", "man_made", "public_transport",
     "power", "military", "historic", "tourism", "amenity", "landuse", "natural", "leisure",
-    "water", "wetland", "surface", "landcover", "golf",
+    "water", "wetland", "surface", "landcover", "golf", "road_marking",
 ]
 WAY_TAGS = [("area", "yes"), ("natural", "tree_row")]
 RELATION_KEYS = [

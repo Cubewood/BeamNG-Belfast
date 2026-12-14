@@ -23,6 +23,7 @@ from .game_index import DEFAULT_GAME, DEFAULT_INDEX, GameIndex, ensure_index
 from .geometry import finding
 from .junctions import check_junctions
 from .lane_markings import check_duplicate_names, check_lane_lines, read_specs
+from .yellow_boxes import check_yellow_boxes, read_boxes
 from .level import load_level
 from .signs import check_sign_facing
 from .widths import check_road_widths
@@ -164,7 +165,13 @@ def run_checks(zip_path: Path, osm_path: Path | None, *, only=ALL_CHECKS, overri
             return [finding("check-not-run", where="lanemarks", severity="medium", detail=str(e)[:300])]
         f, linfo = check_lane_lines(level, c, specs)
         info["lanemarks"] = linfo
-        return f
+        try:
+            boxes = read_boxes(Path(osm_path), mapng_dir)
+        except Exception as e:
+            return f + [finding("check-not-run", where="yellow boxes", severity="medium", detail=str(e)[:300])]
+        bf, binfo = check_yellow_boxes(level, boxes)
+        info["yellow_boxes"] = binfo
+        return f + bf
     findings += step("lanemarks", lanemarks)
 
     def assets():
